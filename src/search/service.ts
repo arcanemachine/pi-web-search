@@ -122,6 +122,9 @@ export class SearchService {
       outcome: OutcomeEnvelope<SearchOutcomeData>;
     }> = [];
 
+    // searchTimeoutMs is a total budget: later backends receive only the remaining time.
+    const deadline = this.now() + this.config.searchTimeoutMs;
+
     for (const backendName of this.config.backends) {
       const backend = this.backends.get(backendName);
       if (!backend) {
@@ -131,7 +134,7 @@ export class SearchService {
       }
       const outcome = await backend.search(request, {
         signal,
-        timeoutMs: this.config.searchTimeoutMs,
+        timeoutMs: Math.max(0, deadline - this.now()),
       });
       attempts.push({
         backend: backendName,

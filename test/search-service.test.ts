@@ -108,6 +108,32 @@ describe("ordered search service", () => {
     assert.equal(outcome.warnings?.[0].source, "duckduckgo");
   });
 
+  it("shares one searchTimeoutMs budget across backends", async () => {
+    let clock = 0;
+    const seen: number[] = [];
+    const duckduckgo = new FakeBackend(
+      "duckduckgo",
+      async (_input, context) => {
+        seen.push(context.timeoutMs);
+        clock += 2_000;
+        return failure("duckduckgo");
+      },
+    );
+    const searxng = new FakeBackend("searxng", async (_input, context) => {
+      seen.push(context.timeoutMs);
+      return ok("searxng");
+    });
+    const service = new SearchService(
+      config({ backends: ["duckduckgo", "searxng"], searchTimeoutMs: 5_000 }),
+      backendMap(duckduckgo, searxng),
+      () => clock,
+    );
+
+    const outcome = await service.search(request);
+    assert.equal(outcome.status, "ok");
+    assert.deepEqual(seen, [5_000, 3_000]);
+  });
+
   it("does not fall through after legitimate no-results", async () => {
     const duckduckgo = new FakeBackend("duckduckgo", async () =>
       noResults("duckduckgo"),

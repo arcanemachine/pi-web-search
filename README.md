@@ -413,7 +413,7 @@ Distinguish the local process token bucket from DuckDuckGo HTTP 429 throttling, 
 
 ### `timeout`
 
-A backend or remote service exceeded `searchTimeoutMs`. For DuckDuckGo, the timeout covers response fetching and body reading. Check service health before increasing it; tune it only when the environment requires it.
+A backend or remote service exceeded `searchTimeoutMs`. The budget covers the whole search: DuckDuckGo's response fetching and body reading, its lite-endpoint retry, and every later configured backend receive only the remaining time. Check service health before increasing it; tune it only when the environment requires it.
 
 Brave query limits are also backend-local: queries over 400 Unicode characters or 50 whitespace-delimited words return `invalid_request` without truncation. A later configured backend may still be attempted.
 
