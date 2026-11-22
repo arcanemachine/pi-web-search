@@ -62,6 +62,74 @@ export function normalizeDuckDuckGoUrl(raw: string): string | undefined {
   return parsed.toString();
 }
 
+function recognizableLiteSearchPage(document: Document): boolean {
+  const form = document.querySelector('form[action*="/lite" i]');
+  if (!form) return false;
+  return Boolean(form.querySelector('input[name="q"]'));
+}
+
+function liteSnippet(anchor: HTMLAnchorElement): string {
+  const row = anchor.closest("tr");
+  const scope = row ?? anchor;
+  return (
+    scope.querySelector(".result-snippet")?.textContent ??
+    row?.nextElementSibling?.querySelector(".result-snippet")?.textContent ??
+    ""
+  );
+}
+
+export function parseDuckDuckGoLiteHtml(
+  html: string,
+  limit?: number,
+): DuckDuckGoParseResult {
+  let document: Document;
+  try {
+    document = new JSDOM(html).window.document;
+  } catch {
+    return { kind: "invalid", message: "DuckDuckGo returned invalid HTML" };
+  }
+
+  if (challengeEvidence(document)) return { kind: "blocked" };
+
+  const anchors = Array.from(
+    document.querySelectorAll<HTMLAnchorElement>("a.result-link[href]"),
+  );
+  if (anchors.length === 0) {
+    if (recognizableLiteSearchPage(document)) return { kind: "no_results" };
+    return {
+      kind: "invalid",
+      message: "DuckDuckGo Lite response was not a recognizable search page",
+    };
+  }
+
+  const results: SearchResult[] = [];
+  for (const [index, anchor] of anchors.entries()) {
+    const title = normalizeText(anchor.textContent ?? "");
+    const url = normalizeDuckDuckGoUrl(anchor.getAttribute("href") ?? "");
+    if (!title || !url) {
+      if (results.length === 0) return { kind: "blocked" };
+      return {
+        kind: "invalid",
+        message: `DuckDuckGo Lite result ${index + 1} has an invalid title or URL (${results.length} of ${anchors.length} results parsed)`,
+      };
+    }
+    results.push({
+      title,
+      url,
+      snippet: normalizeText(liteSnippet(anchor)),
+    });
+  }
+
+  const maximum =
+    limit === undefined
+      ? results.length
+      : Math.max(
+          0,
+          Math.floor(Number.isFinite(limit) ? limit : results.length),
+        );
+  return { kind: "results", results: results.slice(0, maximum) };
+}
+
 function challengeEvidence(document: Document): boolean {
   const dedicated = document.querySelectorAll(
     [
@@ -150,9 +218,12 @@ export function parseDuckDuckGoHtml(
     const rawUrl = anchor?.getAttribute("href") ?? "";
     const url = normalizeDuckDuckGoUrl(rawUrl);
     if (!title || !url) {
+      // A served results page essentially never opens with a malformed result;
+      // shells that produce no valid result are block-page markup.
+      if (results.length === 0) return { kind: "blocked" };
       return {
         kind: "invalid",
-        message: `DuckDuckGo result ${index + 1} has an invalid title or URL`,
+        message: `DuckDuckGo result ${index + 1} has an invalid title or URL (${results.length} of ${containers.length} results parsed)`,
       };
     }
 

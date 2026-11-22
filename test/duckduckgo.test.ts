@@ -112,6 +112,8 @@ describe("DuckDuckGo backend", () => {
       assert.equal(outcome.error?.code, code);
       assert.equal(outcome.error?.retryable, retryable);
       if (status === 429) assert.equal(outcome.error?.retryAfterMs, 3_000);
+      if (status === 202 || status === 403)
+        assert.equal(outcome.error?.retryAfterMs, 60_000);
     });
   }
 
@@ -180,6 +182,11 @@ describe("DuckDuckGo backend", () => {
         "<html><body><h1>unrelated</h1></body></html>",
       )) as typeof fetch).search(request, { timeoutMs: 1_000 });
     assert.equal(invalid.error?.code, "parse_failed");
+    assert.equal(invalid.error?.retryable, true);
+    assert.match(
+      invalid.error?.message ?? "",
+      /lite\.duckduckgo\.com retry also failed/,
+    );
 
     const blocked = await backend((async () =>
       htmlResponse(
@@ -187,6 +194,7 @@ describe("DuckDuckGo backend", () => {
       )) as typeof fetch).search(request, { timeoutMs: 1_000 });
     assert.equal(blocked.error?.code, "blocked");
     assert.equal(blocked.error?.retryable, true);
+    assert.equal(blocked.error?.retryAfterMs, 60_000);
 
     const nonHtml = await backend(
       (async () =>
@@ -254,5 +262,53 @@ describe("DuckDuckGo backend", () => {
     });
     controller.abort(new Error("cancelled by test"));
     await assert.rejects(execution, /cancelled by test/);
+  });
+
+  it("falls back to the lite endpoint after a block", async () => {
+    const endpoints: string[] = [];
+    const outcome = await backend((async (input) => {
+      const url = input.toString();
+      endpoints.push(url);
+      if (url === "https://lite.duckduckgo.com/lite/") {
+        return htmlResponse(
+          `<html><body><form action="/lite/"><input name="q"></form><table><tr><td><a class="result-link" href="https://example.com/lite">Lite Result</a></td></tr><tr><td class="result-snippet">From lite</td></tr></table></body></html>`,
+        );
+      }
+      return new Response("blocked", { status: 202 });
+    }) as typeof fetch).search(request, { timeoutMs: 1_000 });
+    assert.equal(outcome.status, "ok");
+    assert.equal(outcome.data?.results[0]?.title, "Lite Result");
+    assert.deepEqual(endpoints, [
+      "https://html.duckduckgo.com/html",
+      "https://lite.duckduckgo.com/lite/",
+    ]);
+    assert.ok(outcome.warnings?.some((w) => w.code === "backend_fallback"));
+    assert.equal(outcome.provenance?.backend, "duckduckgo");
+  });
+
+  it("falls back to the lite endpoint after a parse failure", async () => {
+    const outcome = await backend((async (input) => {
+      if (input.toString() === "https://lite.duckduckgo.com/lite/") {
+        return htmlResponse(
+          '<html><body><form action="/lite/"><input name="q"></form></body></html>',
+        );
+      }
+      return htmlResponse("<html><body><h1>unrelated</h1></body></html>");
+    }) as typeof fetch).search(request, { timeoutMs: 1_000 });
+    assert.equal(outcome.status, "no_results");
+    assert.ok(outcome.warnings?.some((w) => w.code === "backend_fallback"));
+  });
+
+  it("returns one actionable blocked error when both endpoints are blocked", async () => {
+    const outcome = await backend(
+      (async () => new Response("blocked", { status: 202 })) as typeof fetch,
+    ).search(request, { timeoutMs: 1_000 });
+    assert.equal(outcome.error?.code, "blocked");
+    assert.equal(outcome.error?.retryable, true);
+    assert.equal(outcome.error?.retryAfterMs, 60_000);
+    assert.match(
+      outcome.error?.message ?? "",
+      /lite\.duckduckgo\.com retry also failed/,
+    );
   });
 });

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   normalizeDuckDuckGoUrl,
   parseDuckDuckGoHtml,
+  parseDuckDuckGoLiteHtml,
 } from "../src/search/duckduckgo-parser.js";
 
 function result(title: string, href: string, snippet = "Snippet"): string {
@@ -100,21 +101,27 @@ describe("DuckDuckGo HTML parser", () => {
     }
   });
 
-  it("rejects missing title and malformed destinations", () => {
-    assert.equal(
-      parseDuckDuckGoHtml(page(result("   ", "https://example.com"))).kind,
-      "invalid",
+  it("classifies malformed first results as block-page markup", () => {
+    for (const invalid of [
+      result("   ", "https://example.com"),
+      result("Title", "javascript:alert(1)"),
+      '<div class="links_main"><div class="result__snippet">Incomplete</div></div>',
+    ]) {
+      assert.equal(parseDuckDuckGoHtml(page(invalid)).kind, "blocked", invalid);
+    }
+  });
+
+  it("reports a malformed result after valid ones with counts", () => {
+    const parsed = parseDuckDuckGoHtml(
+      page(
+        `${result("First", "https://example.com/1")}${result("", "https://example.com/2")}`,
+      ),
     );
-    assert.equal(
-      parseDuckDuckGoHtml(page(result("Title", "javascript:alert(1)"))).kind,
-      "invalid",
-    );
-    assert.equal(
-      parseDuckDuckGoHtml(
-        '<div class="links_main"><div class="result__snippet">Incomplete</div></div>',
-      ).kind,
-      "invalid",
-    );
+    assert.equal(parsed.kind, "invalid");
+    if (parsed.kind === "invalid") {
+      assert.match(parsed.message, /result 2 has an invalid title or URL/);
+      assert.match(parsed.message, /1 of 2 results parsed/);
+    }
   });
 
   it("requires both search form and results-shell markers for emptiness", () => {
@@ -158,5 +165,56 @@ describe("DuckDuckGo HTML parser", () => {
         ["First", "Second"],
       );
     }
+  });
+
+  it("parses DuckDuckGo Lite result tables", () => {
+    const litePage = `<html><body><form action="/lite/" method="post"><input type="text" name="q" value="query"></form><table>
+<tr><td><a class="result-link" href="https://example.com/1">First &amp; Only</a></td></tr>
+<tr><td class="result-snippet">Snippet one</td></tr>
+<tr><td><a class="result-link" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2F2">Second</a></td></tr>
+<tr><td class="result-snippet">Snippet two</td></tr>
+</table></body></html>`;
+    const parsed = parseDuckDuckGoLiteHtml(litePage, 5);
+    assert.deepEqual(parsed, {
+      kind: "results",
+      results: [
+        {
+          title: "First & Only",
+          url: "https://example.com/1",
+          snippet: "Snippet one",
+        },
+        {
+          title: "Second",
+          url: "https://example.com/2",
+          snippet: "Snippet two",
+        },
+      ],
+    });
+  });
+
+  it("classifies lite challenges, empties, and unrecognized pages", () => {
+    assert.deepEqual(
+      parseDuckDuckGoLiteHtml(
+        '<html><body><div id="anomaly-modal">verify you are human</div></body></html>',
+      ),
+      { kind: "blocked" },
+    );
+    assert.deepEqual(
+      parseDuckDuckGoLiteHtml(
+        '<html><body><form action="/lite/"><input name="q"></form></body></html>',
+      ),
+      { kind: "no_results" },
+    );
+    assert.equal(
+      parseDuckDuckGoLiteHtml("<html><body><h1>Hello</h1></body></html>").kind,
+      "invalid",
+    );
+  });
+
+  it("classifies a malformed first lite result as blocked", () => {
+    const parsed = parseDuckDuckGoLiteHtml(
+      `<html><body><form action="/lite/"><input name="q"></form><table><tr><td><a class="result-link" href="javascript:alert(1)">Bad</a></td></tr></table></body></html>`,
+    );
+    assert.deepEqual(parsed, { kind: "blocked" });
   });
 });

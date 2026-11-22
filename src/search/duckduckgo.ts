@@ -7,10 +7,17 @@ import {
   type SearchRequest,
 } from "../contracts.js";
 import type { SearchBackend, SearchBackendContext } from "./backend.js";
-import { parseDuckDuckGoHtml } from "./duckduckgo-parser.js";
+import {
+  parseDuckDuckGoHtml,
+  parseDuckDuckGoLiteHtml,
+  type DuckDuckGoParseResult,
+} from "./duckduckgo-parser.js";
 import { readBoundedResponseText } from "./response.js";
 
 const DUCKDUCKGO_ENDPOINT = "https://html.duckduckgo.com/html";
+const DUCKDUCKGO_LITE_ENDPOINT = "https://lite.duckduckgo.com/lite/";
+// DDG interstitials send no Retry-After; a fixed clock keeps "retry later" actionable.
+const BLOCKED_RETRY_AFTER_MS = 60_000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -46,6 +53,33 @@ function backendError(
       cache: { status: "miss" },
     },
   };
+}
+
+// "blocked" and "parse_failed" attempts qualify for the lite-endpoint retry;
+// "terminal" errors (network, timeout, HTTP 5xx) end the search immediately.
+type EndpointAttempt = {
+  kind: "success" | "terminal" | "blocked" | "parse_failed";
+  outcome: OutcomeEnvelope<SearchOutcomeData>;
+};
+
+function terminalOutcome(
+  request: SearchRequest,
+  error: OperationalError,
+  durationMs: number,
+): EndpointAttempt {
+  return {
+    kind: "terminal",
+    outcome: backendError(request, error, durationMs),
+  };
+}
+
+function responseDetails(response: Response): string {
+  const contentType = response.headers.get("content-type") ?? "unknown";
+  return `[HTTP ${response.status}, ${contentType}]`;
+}
+
+function bodyPreview(html: string): string {
+  return html.replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
 function timeRange(value: SearchRequest["timeRange"]): string {
@@ -138,6 +172,7 @@ function statusError(
       "blocked",
       "DuckDuckGo returned HTTP 202 blocking evidence",
       true,
+      retryAfterMs(response, now) ?? BLOCKED_RETRY_AFTER_MS,
     );
   }
   if (response.status === 403) {
@@ -145,6 +180,7 @@ function statusError(
       "blocked",
       "DuckDuckGo returned HTTP 403 blocking evidence",
       true,
+      retryAfterMs(response, now) ?? BLOCKED_RETRY_AFTER_MS,
     );
   }
   if (response.status === 429) {
@@ -214,9 +250,78 @@ export class DuckDuckGoBackend implements SearchBackend {
     if (parentSignal?.aborted) {
       throw parentSignal.reason ?? new Error("DuckDuckGo search cancelled");
     }
+
+    const htmlAttempt = await this.attemptEndpoint(
+      DUCKDUCKGO_ENDPOINT,
+      parseDuckDuckGoHtml,
+      "DuckDuckGo",
+      request,
+      parentSignal,
+      signal,
+      duration,
+    );
+    if (htmlAttempt.kind === "success" || htmlAttempt.kind === "terminal") {
+      return htmlAttempt.outcome;
+    }
+
+    const liteAttempt = await this.attemptEndpoint(
+      DUCKDUCKGO_LITE_ENDPOINT,
+      parseDuckDuckGoLiteHtml,
+      "DuckDuckGo Lite",
+      request,
+      parentSignal,
+      signal,
+      duration,
+    );
+    if (liteAttempt.kind === "success") {
+      return {
+        ...liteAttempt.outcome,
+        warnings: [
+          ...(liteAttempt.outcome.warnings ?? []),
+          {
+            code: "backend_fallback",
+            message: `duckduckgo html endpoint unusable (${htmlAttempt.outcome.error?.code ?? "failed"}); results served by lite.duckduckgo.com`,
+            source: "duckduckgo" as const,
+          },
+        ],
+      };
+    }
+    if (liteAttempt.kind === "terminal") {
+      return htmlAttempt.outcome;
+    }
+
+    const primaryError = htmlAttempt.outcome.error;
+    const fallbackError = liteAttempt.outcome.error;
+    const mergedMessage = `${primaryError?.message ?? htmlAttempt.outcome.summary}; lite.duckduckgo.com retry also failed (${fallbackError?.code ?? "failed"}: ${fallbackError?.message ?? liteAttempt.outcome.summary})`;
+    return {
+      ...htmlAttempt.outcome,
+      summary: mergedMessage,
+      ...(primaryError
+        ? { error: { ...primaryError, message: mergedMessage } }
+        : {}),
+      warnings: [
+        ...(htmlAttempt.outcome.warnings ?? []),
+        {
+          code: "backend_fallback_failed",
+          message: `lite.duckduckgo.com attempt failed (${fallbackError?.code ?? "failed"})`,
+          source: "duckduckgo" as const,
+        },
+      ],
+    };
+  }
+
+  private async attemptEndpoint(
+    endpoint: string,
+    parse: (html: string, limit?: number) => DuckDuckGoParseResult,
+    label: string,
+    request: SearchRequest,
+    parentSignal: AbortSignal | undefined,
+    signal: AbortSignal,
+    duration: () => number,
+  ): Promise<EndpointAttempt> {
     let response: Response;
     try {
-      response = await this.dependencies.fetch(DUCKDUCKGO_ENDPOINT, {
+      response = await this.dependencies.fetch(endpoint, {
         method: "POST",
         headers: {
           Accept: "text/html,application/xhtml+xml",
@@ -230,13 +335,13 @@ export class DuckDuckGoBackend implements SearchBackend {
     } catch (error) {
       if (parentSignal?.aborted) throw parentSignal.reason ?? error;
       if (signal.aborted) {
-        return backendError(
+        return terminalOutcome(
           request,
           operationalError("timeout", "DuckDuckGo request timed out", true),
           duration(),
         );
       }
-      return backendError(
+      return terminalOutcome(
         request,
         operationalError("fetch_failed", fetchFailureMessage(error), true),
         duration(),
@@ -247,7 +352,7 @@ export class DuckDuckGoBackend implements SearchBackend {
       throw parentSignal.reason ?? new Error("DuckDuckGo search cancelled");
     }
     if (signal.aborted) {
-      return backendError(
+      return terminalOutcome(
         request,
         operationalError("timeout", "DuckDuckGo request timed out", true),
         duration(),
@@ -255,18 +360,26 @@ export class DuckDuckGoBackend implements SearchBackend {
     }
 
     const httpError = statusError(response, this.dependencies.now);
-    if (httpError) return backendError(request, httpError, duration());
+    if (httpError) {
+      return {
+        kind: httpError.code === "blocked" ? "blocked" : "terminal",
+        outcome: backendError(request, httpError, duration()),
+      };
+    }
 
     if (!responseContentTypeIsHtml(response)) {
-      return backendError(
-        request,
-        operationalError(
-          "parse_failed",
-          "DuckDuckGo response was not HTML",
-          false,
+      return {
+        kind: "parse_failed",
+        outcome: backendError(
+          request,
+          operationalError(
+            "parse_failed",
+            `${label} response was not HTML ${responseDetails(response)}`,
+            true,
+          ),
+          duration(),
         ),
-        duration(),
-      );
+      };
     }
 
     let html: string;
@@ -275,24 +388,26 @@ export class DuckDuckGoBackend implements SearchBackend {
         response,
         MAX_RESPONSE_BYTES,
         signal,
-        "DuckDuckGo response exceeded 2 MiB",
+        `${label} response exceeded 2 MiB`,
       );
-      if (body.error) return backendError(request, body.error, duration());
+      if (body.error) {
+        return terminalOutcome(request, body.error, duration());
+      }
       html = body.text ?? "";
     } catch (error) {
       if (parentSignal?.aborted) throw parentSignal.reason ?? error;
       if (signal.aborted) {
-        return backendError(
+        return terminalOutcome(
           request,
           operationalError("timeout", "DuckDuckGo response timed out", true),
           duration(),
         );
       }
-      return backendError(
+      return terminalOutcome(
         request,
         operationalError(
           "fetch_failed",
-          "Unable to read DuckDuckGo response",
+          `Unable to read ${label} response`,
           true,
         ),
         duration(),
@@ -303,31 +418,42 @@ export class DuckDuckGoBackend implements SearchBackend {
       throw parentSignal.reason ?? new Error("DuckDuckGo search cancelled");
     }
     if (signal.aborted) {
-      return backendError(
+      return terminalOutcome(
         request,
         operationalError("timeout", "DuckDuckGo response timed out", true),
         duration(),
       );
     }
 
-    const parsed = parseDuckDuckGoHtml(html, request.limit ?? 5);
+    const parsed = parse(html, request.limit ?? 5);
     if (parsed.kind === "blocked") {
-      return backendError(
-        request,
-        operationalError(
-          "blocked",
-          "DuckDuckGo response contained blocking evidence",
-          true,
+      return {
+        kind: "blocked",
+        outcome: backendError(
+          request,
+          operationalError(
+            "blocked",
+            "DuckDuckGo response contained blocking evidence",
+            true,
+            BLOCKED_RETRY_AFTER_MS,
+          ),
+          duration(),
         ),
-        duration(),
-      );
+      };
     }
     if (parsed.kind === "invalid") {
-      return backendError(
-        request,
-        operationalError("parse_failed", parsed.message, false),
-        duration(),
-      );
+      return {
+        kind: "parse_failed",
+        outcome: backendError(
+          request,
+          operationalError(
+            "parse_failed",
+            `${parsed.message} ${responseDetails(response)}; body: ${bodyPreview(html)}`,
+            true,
+          ),
+          duration(),
+        ),
+      };
     }
     const results =
       parsed.kind === "results"
@@ -335,17 +461,20 @@ export class DuckDuckGoBackend implements SearchBackend {
         : [];
     const status = results.length === 0 ? "no_results" : "ok";
     return {
-      operation: "search_web",
-      status,
-      summary:
-        status === "ok"
-          ? `DuckDuckGo returned ${results.length} result${results.length === 1 ? "" : "s"}`
-          : "DuckDuckGo returned no results",
-      data: { query: request.query, results },
-      provenance: {
-        backend: "duckduckgo",
-        durationMs: duration(),
-        cache: { status: "miss" },
+      kind: "success",
+      outcome: {
+        operation: "search_web",
+        status,
+        summary:
+          status === "ok"
+            ? `${label} returned ${results.length} result${results.length === 1 ? "" : "s"}`
+            : `${label} returned no results`,
+        data: { query: request.query, results },
+        provenance: {
+          backend: "duckduckgo",
+          durationMs: duration(),
+          cache: { status: "miss" },
+        },
       },
     };
   }
