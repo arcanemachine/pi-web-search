@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 3.1.0 - 2026-11-22
+
+### Fixed
+
+- Classify DuckDuckGo block pages that carry result-shell markup as `blocked` instead of a non-retryable `parse_failed`, and default every blocked error to `retryAfterMs: 60000` so the retry guidance is actionable.
+- Attach diagnostics to `parse_failed` errors (HTTP status, content type, parsed result counts, response preview) and mark them retryable.
+
+### Changed
+
+- After a blocked or unparseable `html.duckduckgo.com` response, retry once against `lite.duckduckgo.com` before failing.
+- `searchTimeoutMs` is now a total budget shared by the DuckDuckGo endpoint ladder and every later configured backend, keeping a 10-second default.
+
 ## 3.0.2 - 2026-11-22
 
 ### Fixed
