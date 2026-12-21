@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 3.2.1 - 2026-12-21
+
+### Changed
+
+- Cap Exa highlight excerpts with a 500-character highlight budget to reduce snippet noise and response size.
+- Report which search fields were truncated in bounds metadata and visible output.
+
 ## 3.2.0 - 2026-12-21
 
 ### Added
