@@ -67,7 +67,7 @@ describe("Exa Search backend", () => {
       query: "pi extension",
       type: "lite",
       numResults: 5,
-      contents: { highlights: true },
+      contents: { highlights: { maxCharacters: 500 } },
       moderation: true,
       userLocation: "US",
       startPublishedDate: "2025-12-16T00:00:00.000Z",
@@ -357,7 +357,7 @@ describe("Exa Search backend", () => {
       query: "pi extension",
       type: "lite",
       numResults: 100,
-      contents: { highlights: true },
+      contents: { highlights: { maxCharacters: 500 } },
       moderation: false,
       userLocation: "DE",
       startPublishedDate: "2025-01-15T00:00:00.000Z",
@@ -366,7 +366,7 @@ describe("Exa Search backend", () => {
       query: "pi extension",
       type: "lite",
       numResults: 1,
-      contents: { highlights: true },
+      contents: { highlights: { maxCharacters: 500 } },
       moderation: true,
     });
   });

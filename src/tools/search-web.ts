@@ -6,6 +6,7 @@ import {
   InvariantError,
   operationalError,
   type Diagnostic,
+  type BoundField,
   type OutcomeEnvelope,
   type SearchBackendName,
   type SearchOutcomeData,
@@ -105,7 +106,7 @@ function boundOutcome(
   config: PiWebSearchConfig,
   warnings: Diagnostic[],
 ): OutcomeEnvelope<SearchOutcomeData> {
-  let truncated = false;
+  const truncatedFields = new Set<BoundField>();
   const data = outcome.data
     ? {
         query: outcome.data.query,
@@ -124,11 +125,10 @@ function boundOutcome(
             const engine = result.engine
               ? truncateChars(result.engine, 100)
               : undefined;
-            truncated ||=
-              title.truncated ||
-              url.truncated ||
-              snippet.truncated ||
-              (engine?.truncated ?? false);
+            if (title.truncated) truncatedFields.add("title");
+            if (url.truncated) truncatedFields.add("url");
+            if (snippet.truncated) truncatedFields.add("snippet");
+            if (engine?.truncated) truncatedFields.add("engine");
             return {
               title: title.value,
               url: url.value,
@@ -142,12 +142,24 @@ function boundOutcome(
   const combinedWarnings = allWarnings.slice(0, 20).map((warning) => {
     const code = truncateChars(warning.code, 100);
     const message = truncateChars(warning.message, 1_000);
-    truncated ||= code.truncated || message.truncated;
+    if (code.truncated || message.truncated) truncatedFields.add("warnings");
     return { ...warning, code: code.value, message: message.value };
   });
-  truncated ||=
-    combinedWarnings.length < allWarnings.length ||
-    (outcome.data?.results.length ?? 0) > (data?.results.length ?? 0);
+  if (combinedWarnings.length < allWarnings.length) {
+    truncatedFields.add("warnings");
+  }
+  if ((outcome.data?.results.length ?? 0) > (data?.results.length ?? 0)) {
+    truncatedFields.add("results");
+  }
+  const fieldOrder: BoundField[] = [
+    "results",
+    "title",
+    "url",
+    "snippet",
+    "engine",
+    "warnings",
+  ];
+  const fields = fieldOrder.filter((field) => truncatedFields.has(field));
   return {
     ...outcome,
     ...(data ? { data } : {}),
@@ -155,7 +167,8 @@ function boundOutcome(
       ? { warnings: undefined }
       : { warnings: combinedWarnings }),
     bounds: {
-      truncated,
+      truncated: fields.length > 0,
+      ...(fields.length > 0 ? { truncatedFields: fields } : {}),
       returnedItems: data?.results.length,
       totalItems: outcome.data?.results.length,
       maxBytes: config.searchMaxOutputBytes,

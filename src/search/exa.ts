@@ -13,6 +13,7 @@ import { parseExaPayload } from "./validation.js";
 const EXA_ENDPOINT = "https://api.exa.ai/search";
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_RESULTS = 100;
+const HIGHLIGHT_MAX_CHARS = 500;
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const TIME_RANGE_MS = {
   day: DAY_MS,
@@ -143,7 +144,7 @@ function requestBody(request: SearchRequest, now: () => number): string {
     query: request.query,
     type: "lite",
     numResults: count(request),
-    contents: { highlights: true },
+    contents: { highlights: { maxCharacters: HIGHLIGHT_MAX_CHARS } },
     moderation: request.safeSearch !== "off",
   };
   const location = userLocation(request.region);

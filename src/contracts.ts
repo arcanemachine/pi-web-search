@@ -21,6 +21,13 @@ export type ToolOperation =
 export type OutcomeStatus = "ok" | "no_results" | "no_match" | "error";
 export type SearchBackendName = "duckduckgo" | "searxng" | "brave" | "exa";
 export type CacheStatus = "miss" | "hit" | "coalesced" | "bypassed";
+export type BoundField =
+  | "results"
+  | "title"
+  | "url"
+  | "snippet"
+  | "engine"
+  | "warnings";
 
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
@@ -74,6 +81,7 @@ export interface Provenance {
 
 export interface BoundState {
   truncated: boolean;
+  truncatedFields?: BoundField[];
   returnedItems?: number;
   totalItems?: number;
   returnedChars?: number;

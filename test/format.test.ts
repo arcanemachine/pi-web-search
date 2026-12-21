@@ -131,6 +131,32 @@ describe("outcome formatter", () => {
     assert.match(pagedGrep.content[0].text, /\*\*Range:\*\* matches 3-4 of 6/);
     assert.match(pagedGrep.content[0].text, /\*\*Next call:\*\* `offset=4`/);
 
+    const snippetBounded = formatOutcome({
+      operation: "search_web",
+      status: "ok",
+      summary: "Found one result",
+      data: {
+        query: "pi",
+        results: [
+          {
+            title: "Pi docs",
+            url: "https://example.com/docs",
+            snippet: "Useful documentation",
+          },
+        ],
+      },
+      bounds: {
+        truncated: true,
+        truncatedFields: ["snippet"],
+        returnedItems: 1,
+        totalItems: 1,
+      },
+    });
+    assert.match(
+      snippetBounded.content[0].text,
+      /\*\*Truncated:\*\* yes \(snippet\)/,
+    );
+
     const summary = formatOutcome({
       operation: "summarize_url_content",
       status: "ok",

@@ -106,7 +106,19 @@ function provenanceLines(value: unknown): string[] {
 function boundsLines(value: unknown): string[] {
   if (!isRecord(value)) return [];
   const lines: string[] = [];
-  if (value.truncated === true) lines.push("**Truncated:** yes");
+  if (value.truncated === true) {
+    const fields = Array.isArray(value.truncatedFields)
+      ? value.truncatedFields.filter(
+          (field): field is string =>
+            typeof field === "string" && field.trim().length > 0,
+        )
+      : [];
+    lines.push(
+      fields.length > 0
+        ? `**Truncated:** yes (${fields.map(inline).join(", ")})`
+        : "**Truncated:** yes",
+    );
+  }
   const returnedItems = numberValue(value.returnedItems, -1);
   const totalItems = numberValue(value.totalItems, -1);
   if (returnedItems >= 0 && totalItems >= 0) {

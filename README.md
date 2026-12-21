@@ -224,7 +224,7 @@ A configured `exaApiKey` takes precedence over `EXA_API_KEY`. Reload Pi or resta
 
 With no explicit `backends` setting, an Exa key adds `exa` after DuckDuckGo. When both Exa and Brave keys are present, the automatic order is `["duckduckgo", "exa", "brave"]`.
 
-Exa searches use the `lite` search type with highlights for snippets. Region maps to Exa's `userLocation`, safe-search maps to `moderation`, and `timeRange` maps to a best-effort `startPublishedDate` filter. Exa filters that value by publication date rather than crawl freshness, so pages without a publication date may be omitted when a time range is requested.
+Exa searches use the `lite` search type with highlights for snippets, capped with a 500-character highlight budget. Region maps to Exa's `userLocation`, safe-search maps to `moderation`, and `timeRange` maps to a best-effort `startPublishedDate` filter. Exa filters that value by publication date rather than crawl freshness, so pages without a publication date may be omitted when a time range is requested.
 
 #### Exa only
 
@@ -499,6 +499,7 @@ Static extraction does not execute JavaScript. Use Playwright or another JavaScr
 
 - Search uses a process-local token bucket with a sustained default rate of 10 logical outbound searches per minute and a burst capacity of 3. Tokens refill continuously, so this is an average rate rather than a strict rolling-window limit. Cache hits and identical in-flight callers are exempt. Pi subagents use separate processes and therefore separate buckets.
 - Search and document caches are process-local TTL/LRU caches bounded by entry count and bytes. Expected operational errors are not cached.
+- Search bounds identify truncated fields (such as `snippet`, `title`, or `results`) in their visible and structured metadata.
 - Document fetches accept HTTP(S) only, reject embedded credentials, follow at most five redirects, stream at most 5 MiB by default, and enforce timeout/cancellation.
 - Normalized snapshots default to a 2 MiB configured byte cap and always enforce a 50,000-line internal safety cap. Incomplete snapshots carry explicit warnings.
 - Static extraction warns when a page appears to be a client-rendered shell; use Playwright or another JavaScript-capable browser in that case.

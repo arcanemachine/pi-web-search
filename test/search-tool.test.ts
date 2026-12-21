@@ -370,6 +370,35 @@ describe("search_web tool", () => {
     assert.doesNotMatch(JSON.stringify(result), /FAKE_EXA_FALLBACK_TOKEN/);
   });
 
+  it("identifies truncated result fields in bounds metadata", async () => {
+    const config: PiWebSearchConfig = {
+      ...DEFAULT_CONFIG,
+      backends: ["exa"],
+      exaApiKey: "fake-token",
+      searchMaxSnippetChars: 10,
+    };
+    const tool = controller(config, (async () =>
+      jsonResponse({
+        results: [
+          {
+            title: "Exa result",
+            url: "https://example.com",
+            highlights: ["This snippet is longer than ten characters"],
+          },
+        ],
+      })) as typeof fetch);
+    const result = await execute(tool, { query: "query" });
+    assert.equal(result.details.status, "ok");
+    assert.deepEqual(result.details.bounds, {
+      truncated: true,
+      truncatedFields: ["snippet"],
+      returnedItems: 1,
+      totalItems: 1,
+      maxBytes: config.searchMaxOutputBytes,
+    });
+    assert.match(result.content[0].text, /\*\*Truncated:\*\* yes \(snippet\)/);
+  });
+
   it("falls through from DuckDuckGo HTTP 429 to Brave", async () => {
     let calls = 0;
     const config: PiWebSearchConfig = {
