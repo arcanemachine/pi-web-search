@@ -8,7 +8,7 @@ import { formatOutcomeMarkdown } from "../format.js";
 import type { ToolOperation } from "../contracts.js";
 
 export interface StructuralComponent {
-  render(width: number): string[];
+  render(width: number): readonly string[];
   invalidate(): void;
 }
 
@@ -96,9 +96,9 @@ function outputComponent(
     }
   })();
   let cachedWidth: number | undefined;
-  let cachedLines: string[] | undefined;
+  let cachedLines: readonly string[] | undefined;
   return {
-    render(width: number): string[] {
+    render(width: number): readonly string[] {
       if (cachedLines && cachedWidth === width) return cachedLines;
       const safeWidth = Math.max(1, width);
       if (expanded) {

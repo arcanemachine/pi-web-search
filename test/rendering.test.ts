@@ -10,7 +10,7 @@ const theme = {
 } as unknown as Theme;
 
 function rendered(
-  component: { render(width: number): string[] },
+  component: { render(width: number): readonly string[] },
   width = 80,
 ): string {
   return component.render(width).join("\n");

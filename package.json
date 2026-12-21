@@ -43,7 +43,7 @@
     "node-html-markdown": "^2.0.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "^0.84.1",
+    "@earendil-works/pi-coding-agent": "1.10.0",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^25.3.3",
     "prettier": "^3.8.3",
