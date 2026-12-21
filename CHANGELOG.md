@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 3.2.0 - 2026-12-21
+
+### Added
+
+- Add Exa Search backend using the `lite` search type with highlights, configured through `exaApiKey` or the lower-priority `EXA_API_KEY` environment variable.
+- Automatically include Exa after DuckDuckGo when no explicit `backends` list is configured and an Exa key is available; when both Exa and Brave keys are present, the default order is `duckduckgo`, `exa`, `brave`.
+- Map region, safe-search, and recency options to Exa equivalents, with `timeRange` applied as a best-effort publication-date filter.
+
 ## 3.1.0 - 2026-11-22
 
 ### Fixed
