@@ -19,7 +19,7 @@ export type ToolOperation =
   | "find_text_in_url_content"
   | "summarize_url_content";
 export type OutcomeStatus = "ok" | "no_results" | "no_match" | "error";
-export type SearchBackendName = "duckduckgo" | "searxng" | "brave";
+export type SearchBackendName = "duckduckgo" | "searxng" | "brave" | "exa";
 export type CacheStatus = "miss" | "hit" | "coalesced" | "bypassed";
 
 export type JsonPrimitive = string | number | boolean | null;

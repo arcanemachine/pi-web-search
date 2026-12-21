@@ -24,6 +24,7 @@ export interface PiWebSearchConfig {
   backends: SearchBackendName[];
   searxngUrl: string;
   braveApiKey?: string;
+  exaApiKey?: string;
   searchTimeoutMs: number;
   searchCacheTtlSeconds: number;
   searchRateLimitPerMinute: number;
@@ -155,6 +156,7 @@ const KNOWN_KEYS = new Set<string>([
   "backends",
   "searxngUrl",
   "braveApiKey",
+  "exaApiKey",
   "summarizationEnabled",
   "summarizerModel",
   "summarizerThinkingLevel",
@@ -214,10 +216,11 @@ function normalizeBackends(value: unknown): SearchBackendName[] {
     if (
       backend !== "duckduckgo" &&
       backend !== "searxng" &&
-      backend !== "brave"
+      backend !== "brave" &&
+      backend !== "exa"
     ) {
       throw new ConfigurationError(
-        `unknown backend ${JSON.stringify(item)}; supported backends are duckduckgo, searxng, and brave`,
+        `unknown backend ${JSON.stringify(item)}; supported backends are duckduckgo, searxng, brave, and exa`,
       );
     }
     if (backends.includes(backend)) {
@@ -254,6 +257,13 @@ function normalizeBraveApiKey(value: unknown): string {
   return value.trim();
 }
 
+function normalizeExaApiKey(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new ConfigurationError("exaApiKey must be a non-empty string");
+  }
+  return value.trim();
+}
+
 function normalizePositiveInteger(key: NumericKey, value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new ConfigurationError(`${key} must be a finite number`);
@@ -281,6 +291,9 @@ function envOverrides(
 
   const braveApiKey = env.BRAVE_SEARCH_API_KEY?.trim();
   if (braveApiKey) result.braveApiKey = braveApiKey;
+
+  const exaApiKey = env.EXA_API_KEY?.trim();
+  if (exaApiKey) result.exaApiKey = exaApiKey;
 
   const ttlMinutes = env.CACHE_TTL_MINUTES?.trim();
   if (configured.documentCacheTtlSeconds === undefined && ttlMinutes) {
@@ -407,8 +420,16 @@ export function resolveConfig(
   if (merged.braveApiKey !== undefined) {
     config.braveApiKey = normalizeBraveApiKey(merged.braveApiKey);
   }
-  if (merged.backends === undefined && config.braveApiKey !== undefined) {
-    config.backends = ["duckduckgo", "brave"];
+  if (merged.exaApiKey !== undefined) {
+    config.exaApiKey = normalizeExaApiKey(merged.exaApiKey);
+  }
+  if (
+    merged.backends === undefined &&
+    (config.exaApiKey !== undefined || config.braveApiKey !== undefined)
+  ) {
+    config.backends = ["duckduckgo"];
+    if (config.exaApiKey !== undefined) config.backends.push("exa");
+    if (config.braveApiKey !== undefined) config.backends.push("brave");
   }
   if (merged.summarizationEnabled !== undefined) {
     if (typeof merged.summarizationEnabled !== "boolean") {

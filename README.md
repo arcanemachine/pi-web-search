@@ -6,7 +6,7 @@
 
 A [Pi](https://pi.dev) extension for bounded web search and static document tools.
 
-No package-specific configuration is required. Web search uses native DuckDuckGo by default. If you supply a Brave API key and do not configure a backend order, Brave is automatically added as a fallback after DuckDuckGo. SearXNG remains opt-in. The extension can read static web pages, search their extracted text, and summarize them with Pi's active model by default.
+No package-specific configuration is required. Web search uses native DuckDuckGo by default. If you supply an Exa or Brave API key and do not configure a backend order, the keyed backend is automatically added as a fallback after DuckDuckGo; when both keys are present, Exa runs before Brave. SearXNG remains opt-in. The extension can read static web pages, search their extracted text, and summarize them with Pi's active model by default.
 
 > Like this extension? See [my other Pi extensions](https://github.com/arcanemachine/pi-projects).
 
@@ -75,29 +75,32 @@ Use `-l` when removing a project-local installation. Start or restart Pi after i
 | `search_web` via DuckDuckGo | Outbound HTTPS to DuckDuckGo's HTML search endpoint; no external executable or service.                                              |
 | `search_web` via SearXNG    | A reachable SearXNG service with JSON enabled.                                                                                       |
 | `search_web` via Brave      | A Brave Search API subscription key in `braveApiKey` settings or `BRAVE_SEARCH_API_KEY`, and outbound HTTPS.                         |
+| `search_web` via Exa        | An Exa API key in `exaApiKey` settings or `EXA_API_KEY`, and outbound HTTPS.                                                         |
 | HTML normalization          | `jsdom`, Mozilla Readability, and `node-html-markdown`, installed automatically as JavaScript package dependencies by Pi.            |
 | `summarize_url_content`     | Optional model access through the active Pi model or configured `summarizerModel`; enabled by default; disableable by configuration. |
 
-Without an explicit `backends` setting, DuckDuckGo is always tried first. When `braveApiKey` or `BRAVE_SEARCH_API_KEY` supplies a Brave key, Brave is automatically added as the second backend. This provides DuckDuckGo → Brave fallback without using Brave quota when DuckDuckGo succeeds. SearXNG remains opt-in. The document read and text-finding tools do not require a search backend.
+Without an explicit `backends` setting, DuckDuckGo is always tried first. When `exaApiKey` or `EXA_API_KEY` supplies an Exa key, Exa is automatically added as the next backend. When `braveApiKey` or `BRAVE_SEARCH_API_KEY` supplies a Brave key, Brave is also added after DuckDuckGo, after Exa when both are configured. This provides fallback without using keyed quota when DuckDuckGo succeeds. SearXNG remains opt-in. The document read and text-finding tools do not require a search backend.
 
 ## Choose a search backend
 
-### Default: DuckDuckGo with optional Brave fallback
+### Default: DuckDuckGo with optional Exa and Brave fallback
 
 When `backends` is omitted, the extension selects the backend order from the available configuration:
 
-- Without a Brave key: `["duckduckgo"]`
-- With `braveApiKey` or `BRAVE_SEARCH_API_KEY`: `["duckduckgo", "brave"]`
+- Without an Exa or Brave key: `["duckduckgo"]`
+- With `exaApiKey` or `EXA_API_KEY` only: `["duckduckgo", "exa"]`
+- With `braveApiKey` or `BRAVE_SEARCH_API_KEY` only: `["duckduckgo", "brave"]`
+- With both Exa and Brave keys: `["duckduckgo", "exa", "brave"]`
 
-Brave runs only when DuckDuckGo returns an operational error, such as HTTP 429, blocking evidence, a timeout, or a fetch failure. A normal DuckDuckGo response with no results does not trigger fallback.
+A keyed backend runs only when the preceding backend returns an operational error, such as HTTP 429, blocking evidence, a timeout, or a fetch failure. A normal DuckDuckGo response with no results does not trigger fallback.
 
-Brave requests can consume quota or incur cost. Supplying a Brave key intentionally opts the implicit default flow into Brave fallback. To keep a key available while preventing automatic Brave calls, set an explicit DuckDuckGo-only backend list.
+Exa and Brave requests can consume credits, quota, or incur cost. Supplying a key intentionally opts the implicit default flow into that backend's fallback. Exa is placed before Brave because its Starter plan includes free monthly credits. To keep a key available while preventing automatic keyed calls, set an explicit DuckDuckGo-only backend list.
 
 ### DuckDuckGo only
 
 DuckDuckGo is the default, service-free search setup. The package sends a standards-compliant form POST directly to `https://html.duckduckgo.com/html`, parses ordered HTML results, and returns bounded title, URL, and snippet fields. Region, safe-search, and recency options are mapped to the endpoint request. DuckDuckGo may transiently block or rate-limit automated requests; those responses are classified as retryable operational outcomes.
 
-To force DuckDuckGo-only search—even when a Brave key is available—configure:
+To force DuckDuckGo-only search—even when a Brave or Exa key is available—configure:
 
 ```json
 {
@@ -197,6 +200,44 @@ To prioritize Brave while retaining DuckDuckGo as a fallback:
 
 Because this list is explicit, Brave is attempted first and DuckDuckGo is used only after a Brave operational error.
 
+### Add Exa fallback
+
+Exa requires an Exa API key and sends queries over HTTPS to the fixed official `https://api.exa.ai/search` endpoint. See the official [Search API documentation](https://docs.exa.ai/reference/search) and [current pricing](https://exa.ai/pricing). The Starter plan includes free monthly credits; successful calls consume credits or account balance, so verify current pricing and terms before use.
+
+Configure the key in global `~/.pi/agent/settings.json` or project `.pi/settings.json`:
+
+```json
+{
+  "pi-web-search": {
+    "exaApiKey": "your-exa-api-key"
+  }
+}
+```
+
+As a lower-priority alternative, export the key in the environment of the process running Pi:
+
+```bash
+export EXA_API_KEY='your-exa-api-key'
+```
+
+A configured `exaApiKey` takes precedence over `EXA_API_KEY`. Reload Pi or restart it after changing settings or the environment.
+
+With no explicit `backends` setting, an Exa key adds `exa` after DuckDuckGo. When both Exa and Brave keys are present, the automatic order is `["duckduckgo", "exa", "brave"]`.
+
+Exa searches use the `lite` search type with highlights for snippets. Region maps to Exa's `userLocation`, safe-search maps to `moderation`, and `timeRange` maps to a best-effort `startPublishedDate` filter. Exa filters that value by publication date rather than crawl freshness, so pages without a publication date may be omitted when a time range is requested.
+
+#### Exa only
+
+To skip DuckDuckGo and use Exa as the only backend:
+
+```json
+{
+  "pi-web-search": {
+    "backends": ["exa"]
+  }
+}
+```
+
 ### DuckDuckGo with SearXNG fallback
 
 ```json
@@ -229,7 +270,9 @@ If Brave is configured and you accept the possible quota or cost, you can verify
 
 > Using Brave Search, find the official RFC 9110 source and return two results.
 
-Use a narrow query and check the returned backend provenance; a successful API call may consume account quota.
+Use a narrow query and check the returned backend provenance; a successful API call may consume account quota. If Exa is configured, the same explicit check works with:
+
+> Using Exa Search, find the official RFC 9110 source and return two results.
 
 > Read `https://www.rfc-editor.org/rfc/rfc9110.html` and show the opening section.
 
@@ -260,7 +303,7 @@ Searches the configured backend order only.
 }
 ```
 
-When `backends` is omitted, the effective backend order is `["duckduckgo"]` without a Brave key and `["duckduckgo", "brave"]` with one. An explicit `backends` list replaces this automatic selection. Backends run in order, and the next backend is tried only after an operational error. Legitimate `no_results` and local rate limiting never trigger fallback. `limit` applies to one initial DuckDuckGo HTML page; the backend does not paginate. `forceRefresh` bypasses completed cache entries, not the limiter. The visible result is a numbered Markdown list of titles, URLs, snippets, backend metadata, and warnings; the structured `details` field retains the complete bounded outcome.
+When `backends` is omitted, the effective backend order is `["duckduckgo"]` without Exa or Brave keys, `["duckduckgo", "exa"]` with an Exa key only, `["duckduckgo", "brave"]` with a Brave key only, and `["duckduckgo", "exa", "brave"]` with both keys. An explicit `backends` list replaces this automatic selection. Backends run in order, and the next backend is tried only after an operational error. Legitimate `no_results` and local rate limiting never trigger fallback. `limit` applies to one initial DuckDuckGo HTML page; the backend does not paginate. `forceRefresh` bypasses completed cache entries, not the limiter. The visible result is a numbered Markdown list of titles, URLs, snippets, backend metadata, and warnings; the structured `details` field retains the complete bounded outcome.
 
 ### `read_url_content`
 
@@ -319,7 +362,7 @@ Matches include exact bounded quotes, heading breadcrumbs, line numbers, and hal
 
 ## Configuration
 
-Configure a `pi-web-search` object in global `~/.pi/agent/settings.json` or project `.pi/settings.json`. Project properties override matching global properties, while unspecified settings retain their defaults. When `backends` is omitted, the effective order is `["duckduckgo"]` without a Brave key and `["duckduckgo", "brave"]` with one. Any explicit `backends` array overrides this automatic selection. The reference below shows `["duckduckgo"]` as an explicit override. Configure only the overrides you intend to change. The three minimal backend examples are in [Choose a search backend](#choose-a-search-backend).
+Configure a `pi-web-search` object in global `~/.pi/agent/settings.json` or project `.pi/settings.json`. Project properties override matching global properties, while unspecified settings retain their defaults. When `backends` is omitted, the effective order depends on available Exa and Brave keys: `["duckduckgo"]` with neither, `["duckduckgo", "exa"]` with Exa only, `["duckduckgo", "brave"]` with Brave only, and `["duckduckgo", "exa", "brave"]` with both. Any explicit `backends` array overrides this automatic selection. The reference below shows `["duckduckgo"]` as an explicit override. Configure only the overrides you intend to change. The minimal backend examples are in [Choose a search backend](#choose-a-search-backend).
 
 ### Complete configuration reference
 
@@ -329,6 +372,7 @@ Configure a `pi-web-search` object in global `~/.pi/agent/settings.json` or proj
     "backends": ["duckduckgo"],
     "searxngUrl": "http://127.0.0.1:8080",
     "braveApiKey": "your-subscription-token",
+    "exaApiKey": "your-exa-api-key",
     "searchTimeoutMs": 10000,
     "searchCacheTtlSeconds": 120,
     "searchRateLimitPerMinute": 10,
@@ -379,7 +423,7 @@ A readable explicit summarizer setup is:
 }
 ```
 
-`SEARXNG_URL` is a lower-priority compatibility fallback only when `searxngUrl` is absent from settings. `CACHE_TTL_MINUTES` is a lower-priority compatibility fallback only when `documentCacheTtlSeconds` is absent. `BRAVE_SEARCH_API_KEY` is a lower-priority fallback only when `braveApiKey` is absent from settings. Package settings are preferred for new configuration. No other package-specific environment configuration is used. Use `/reload` or restart Pi to apply settings changes.
+`SEARXNG_URL` is a lower-priority compatibility fallback only when `searxngUrl` is absent from settings. `CACHE_TTL_MINUTES` is a lower-priority compatibility fallback only when `documentCacheTtlSeconds` is absent. `BRAVE_SEARCH_API_KEY` is a lower-priority fallback only when `braveApiKey` is absent from settings. `EXA_API_KEY` is a lower-priority fallback only when `exaApiKey` is absent from settings. Package settings are preferred for new configuration. No other package-specific environment configuration is used. Use `/reload` or restart Pi to apply settings changes.
 
 ## Troubleshooting
 
@@ -387,9 +431,11 @@ A readable explicit summarizer setup is:
 
 For Brave, this usually means `braveApiKey` and `BRAVE_SEARCH_API_KEY` are both missing or blank. Configure the key in settings or export it in the environment visible to Pi, then reload or restart Pi. A 401 means Brave rejected the subscription token; check the key in the official Brave account console.
 
-### `blocked` from DuckDuckGo or Brave
+For Exa, this usually means `exaApiKey` and `EXA_API_KEY` are both missing or blank. A 401 means Exa rejected the API key; check it in the official Exa dashboard.
 
-DuckDuckGo can return transient blocking evidence. DuckDuckGo HTTP 202 or 403 responses, dedicated challenge pages, and other narrowly recognized blocking evidence are classified as `blocked`. Brave HTTP 403 is also classified as `blocked`; check account permissions and service terms. Do not repeatedly hammer either service; wait or configure another backend. No fixed cooldown is guaranteed.
+### `blocked` from DuckDuckGo, Brave, or Exa
+
+DuckDuckGo can return transient blocking evidence. DuckDuckGo HTTP 202 or 403 responses, dedicated challenge pages, and other narrowly recognized blocking evidence are classified as `blocked`. Brave HTTP 403 and Exa HTTP 403 are also classified as `blocked`; check account permissions and service terms. Do not repeatedly hammer these services; wait or configure another backend. No fixed cooldown is guaranteed.
 
 ### `fetch_failed` from SearXNG
 
@@ -409,7 +455,7 @@ HTTP 403 can mean that JSON is disabled, a reverse proxy denied the request, or 
 
 ### `rate_limited`
 
-Distinguish the local process token bucket from DuckDuckGo HTTP 429 throttling, a SearXNG instance HTTP 429, SearXNG engine diagnostics, and Brave HTTP 429. Brave rate limits include `retryAfterMs` when the response supplies usable reset information. Honor `retryAfterMs` when present, avoid immediate repeated calls, and inspect provenance.
+Distinguish the local process token bucket from DuckDuckGo HTTP 429 throttling, a SearXNG instance HTTP 429, SearXNG engine diagnostics, Brave HTTP 429, and Exa HTTP 429. Brave and Exa rate limits include `retryAfterMs` when the response supplies usable reset information. Honor `retryAfterMs` when present, avoid immediate repeated calls, and inspect provenance.
 
 ### `timeout`
 
@@ -427,6 +473,8 @@ DuckDuckGo responses must be recognizable HTML search pages. Incompatible conten
 
 For SearXNG, possible causes include HTML instead of JSON, disabled JSON, a proxy error page, the wrong endpoint, or an unsupported payload. Test the exact `/search?...&format=json` endpoint.
 
+For Exa, non-JSON content types, malformed JSON, malformed result entries, unsafe result URLs, malformed highlights, and responses over 2 MiB are rejected.
+
 ### `no_results`
 
 This is a legitimate result, not a backend failure. Fallback intentionally does not run; refine or correct the query.
@@ -441,6 +489,8 @@ Static extraction does not execute JavaScript. Use Playwright or another JavaScr
 - SearXNG mediates upstream connections but can observe the query. Its default URL is `http://127.0.0.1:8080`.
 - Brave receives the query and network information needed to provide API results. Review Brave's current API terms and retention practices; ordinary plans should not be assumed to provide zero-data retention.
 - The Brave subscription key may be read from `braveApiKey` settings or the lower-priority `BRAVE_SEARCH_API_KEY` environment fallback, and is not included in model-visible output. Search results may be cached locally without the key.
+- Exa receives the query and network information needed to provide API results. Review Exa's current API terms, pricing, and retention practices; free/Developer plans should not be assumed to provide zero-data retention.
+- The Exa API key may be read from `exaApiKey` settings or the lower-priority `EXA_API_KEY` environment fallback, and is not included in model-visible output. Search results may be cached locally without the key.
 - Document tools send the requested URL and caller network address to the destination server and any permitted HTTP redirects.
 - Enabled summarization sends the normalized source content and objective to the selected model provider. Provider costs, retention, and privacy terms apply; review those terms before use. The actual provider/model is shown in successful output.
 - Summarization does not create a generated-summary cache. The source snapshot may be bounded or truncated, and references are best-effort rather than verified citations.

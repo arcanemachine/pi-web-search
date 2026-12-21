@@ -12,7 +12,19 @@ describe("pi-web-search configuration", () => {
     assert.deepEqual(resolveConfig({}, {}, {}).backends, ["duckduckgo"]);
   });
 
-  it("automatically adds Brave when a key is available", () => {
+  it("automatically adds Exa and Brave based on available keys", () => {
+    assert.deepEqual(
+      resolveConfig({}, {}, { EXA_API_KEY: "environment-exa-key" }).backends,
+      ["duckduckgo", "exa"],
+    );
+    assert.deepEqual(
+      resolveConfig(
+        { "pi-web-search": { exaApiKey: "settings-exa-key" } },
+        {},
+        {},
+      ).backends,
+      ["duckduckgo", "exa"],
+    );
     assert.deepEqual(
       resolveConfig({}, {}, { BRAVE_SEARCH_API_KEY: "environment-token" })
         .backends,
@@ -25,6 +37,14 @@ describe("pi-web-search configuration", () => {
         {},
       ).backends,
       ["duckduckgo", "brave"],
+    );
+    assert.deepEqual(
+      resolveConfig(
+        { "pi-web-search": { braveApiKey: "settings-token" } },
+        { "pi-web-search": { exaApiKey: "settings-exa-key" } },
+        {},
+      ).backends,
+      ["duckduckgo", "exa", "brave"],
     );
   });
 
@@ -144,16 +164,25 @@ describe("pi-web-search configuration", () => {
   it("normalizes an ordered backend list", () => {
     const config = resolveConfig(
       {},
-      { "pi-web-search": { backends: [" SearXNG ", "DUCKDUCKGO", "BRAVE"] } },
+      {
+        "pi-web-search": {
+          backends: [" SearXNG ", "DUCKDUCKGO", "BRAVE", "EXA"],
+        },
+      },
       {},
     );
-    assert.deepEqual(config.backends, ["searxng", "duckduckgo", "brave"]);
+    assert.deepEqual(config.backends, [
+      "searxng",
+      "duckduckgo",
+      "brave",
+      "exa",
+    ]);
   });
 
   it("lists supported backends for an unknown backend", () => {
     assert.throws(
       () => resolveConfig({}, { "pi-web-search": { backends: ["other"] } }, {}),
-      /supported backends are duckduckgo, searxng, and brave/,
+      /supported backends are duckduckgo, searxng, brave, and exa/,
     );
   });
 
@@ -205,6 +234,52 @@ describe("pi-web-search configuration", () => {
     );
   });
 
+  it("accepts the Exa key from settings before the environment", () => {
+    const fromEnvironment = resolveConfig(
+      {},
+      { "pi-web-search": { backends: ["exa"] } },
+      { EXA_API_KEY: "  environment-exa-key  " },
+    );
+    assert.equal(fromEnvironment.exaApiKey, "environment-exa-key");
+
+    const fromGlobalSettings = resolveConfig(
+      { "pi-web-search": { exaApiKey: "  global-exa-key  " } },
+      {},
+      { EXA_API_KEY: "environment-exa-key" },
+    );
+    assert.equal(fromGlobalSettings.exaApiKey, "global-exa-key");
+
+    const fromProjectSettings = resolveConfig(
+      { "pi-web-search": { exaApiKey: "global-exa-key" } },
+      { "pi-web-search": { exaApiKey: "  project-exa-key  " } },
+      { EXA_API_KEY: "environment-exa-key" },
+    );
+    assert.equal(fromProjectSettings.exaApiKey, "project-exa-key");
+    assert.equal(DEFAULT_CONFIG.exaApiKey, undefined);
+  });
+
+  it("rejects invalid Exa keys without exposing their values", () => {
+    for (const value of ["", "   ", 42, true]) {
+      assert.throws(
+        () => resolveConfig({}, { "pi-web-search": { exaApiKey: value } }, {}),
+        /exaApiKey must be a non-empty string/,
+      );
+    }
+
+    const secret = "EXA_SETTINGS_SECRET_123";
+    let configurationError: unknown;
+    try {
+      resolveConfig({}, { "pi-web-search": { exaApiKey: { secret } } }, {});
+    } catch (error) {
+      configurationError = error;
+    }
+    assert.ok(configurationError instanceof ConfigurationError);
+    assert.doesNotMatch(String(configurationError), new RegExp(secret));
+    assert.equal(
+      resolveConfig({}, {}, { EXA_API_KEY: "   " }).exaApiKey,
+      undefined,
+    );
+  });
   it("configures the token-bucket rate and burst independently", () => {
     const config = resolveConfig(
       { "pi-web-search": { searchRateLimitPerMinute: 20 } },

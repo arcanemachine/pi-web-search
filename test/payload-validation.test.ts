@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   parseBravePayload,
+  parseExaPayload,
   parseSearxngPayload,
 } from "../src/search/validation.js";
 
@@ -70,6 +71,52 @@ describe("backend payload validation", () => {
       },
     ]) {
       const parsed = parseBravePayload(value);
+      assert.equal(parsed.ok, false);
+      if (!parsed.ok) assert.equal(parsed.error.code, "parse_failed");
+    }
+  });
+
+  it("normalizes Exa results and highlights", () => {
+    const parsed = parseExaPayload({
+      results: [
+        {
+          title: "Docs",
+          url: "https://example.com/docs",
+          highlights: ["  First   highlight. ", "Second highlight."],
+        },
+        { title: "Other", url: "https://example.com/other" },
+      ],
+    });
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) {
+      assert.equal(parsed.value.results[0].engine, "exa");
+      assert.equal(
+        parsed.value.results[0].snippet,
+        "First highlight. … Second highlight.",
+      );
+      assert.equal(parsed.value.results[1].snippet, "");
+    }
+  });
+
+  it("rejects malformed Exa native data", () => {
+    for (const value of [
+      {},
+      { results: "wrong" },
+      { results: ["wrong"] },
+      { results: [{ title: "Missing URL" }] },
+      { results: [{ title: "Bad", url: "file:///tmp/x" }] },
+      {
+        results: [
+          { title: "Docs", url: "https://example.com", highlights: "x" },
+        ],
+      },
+      {
+        results: [
+          { title: "Docs", url: "https://example.com", highlights: [1] },
+        ],
+      },
+    ]) {
+      const parsed = parseExaPayload(value);
       assert.equal(parsed.ok, false);
       if (!parsed.ok) assert.equal(parsed.error.code, "parse_failed");
     }

@@ -323,6 +323,53 @@ describe("search_web tool", () => {
     );
   });
 
+  it("falls through from DuckDuckGo HTTP 429 to Exa", async () => {
+    let calls = 0;
+    const config: PiWebSearchConfig = {
+      ...DEFAULT_CONFIG,
+      backends: ["duckduckgo", "exa"],
+      exaApiKey: "FAKE_EXA_FALLBACK_TOKEN",
+    };
+    const tool = controller(config, (async () => {
+      calls += 1;
+      return calls === 1
+        ? new Response("", { status: 429 })
+        : jsonResponse({
+            results: [
+              {
+                title: "Exa fallback",
+                url: "https://example.com",
+                highlights: ["Exa result"],
+              },
+            ],
+          });
+    }) as typeof fetch);
+    const result = await execute(tool, { query: "query" });
+    assert.equal(result.details.status, "ok");
+    assert.equal(
+      (result.details.provenance as { backend?: string }).backend,
+      "exa",
+    );
+    assert.equal(
+      (result.details.data as { results: Array<{ engine?: string }> })
+        .results[0].engine,
+      "exa",
+    );
+    assert.deepEqual(
+      (
+        result.details.provenance as {
+          attempts?: Array<{ backend?: string }>;
+        }
+      ).attempts?.map((attempt) => attempt.backend),
+      ["duckduckgo", "exa"],
+    );
+    assert.equal(
+      (result.details.warnings as Array<{ source?: string }>)[0].source,
+      "duckduckgo",
+    );
+    assert.doesNotMatch(JSON.stringify(result), /FAKE_EXA_FALLBACK_TOKEN/);
+  });
+
   it("falls through from DuckDuckGo HTTP 429 to Brave", async () => {
     let calls = 0;
     const config: PiWebSearchConfig = {

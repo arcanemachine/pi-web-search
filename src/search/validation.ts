@@ -18,8 +18,16 @@ export interface BravePayload {
   results: SearchResult[];
 }
 
+export interface ExaPayload {
+  results: SearchResult[];
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeWhitespace(value: string): string {
+  return value.replace(/\s+/gu, " ").trim();
 }
 
 function parseError(message: string): PayloadResult<never> {
@@ -143,6 +151,52 @@ export function parseBravePayload(value: unknown): PayloadResult<BravePayload> {
     const description =
       typeof item.description === "string" ? item.description.trim() : "";
     results.push({ title, url, snippet: description, engine: "brave" });
+  }
+
+  return { ok: true, value: { results } };
+}
+
+export function parseExaPayload(value: unknown): PayloadResult<ExaPayload> {
+  if (!isRecord(value))
+    return parseError("Exa Search response must be an object");
+  if (!Array.isArray(value.results)) {
+    return parseError("Exa Search response results must be an array");
+  }
+
+  const results: SearchResult[] = [];
+  for (let index = 0; index < value.results.length; index += 1) {
+    const item = value.results[index];
+    if (!isRecord(item)) {
+      return parseError(`Exa Search result ${index + 1} is malformed`);
+    }
+    const title = typeof item.title === "string" ? item.title.trim() : "";
+    const url = validateResultUrl(item.url);
+    if (!title || !url) {
+      return parseError(
+        `Exa Search result ${index + 1} has an invalid title or URL`,
+      );
+    }
+
+    let snippet = "";
+    if (item.highlights !== undefined && item.highlights !== null) {
+      if (!Array.isArray(item.highlights)) {
+        return parseError(
+          `Exa Search result ${index + 1} highlights must be an array`,
+        );
+      }
+      const parts: string[] = [];
+      for (const highlight of item.highlights) {
+        if (typeof highlight !== "string") {
+          return parseError(
+            `Exa Search result ${index + 1} highlights must contain strings`,
+          );
+        }
+        const normalized = normalizeWhitespace(highlight);
+        if (normalized) parts.push(normalized);
+      }
+      snippet = parts.join(" … ");
+    }
+    results.push({ title, url, snippet, engine: "exa" });
   }
 
   return { ok: true, value: { results } };

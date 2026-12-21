@@ -19,6 +19,7 @@ import {
   DuckDuckGoBackend,
   type DuckDuckGoDependencies,
 } from "../search/duckduckgo.js";
+import { ExaBackend } from "../search/exa.js";
 import { SearchService } from "../search/service.js";
 import { SearxngBackend } from "../search/searxng.js";
 import {
@@ -191,6 +192,13 @@ export function createSearchToolController(
       backends.set(
         "brave",
         new BraveBackend(config.braveApiKey, {
+          fetch: dependencies.fetch,
+          now: dependencies.now,
+        }),
+      );
+      backends.set(
+        "exa",
+        new ExaBackend(config.exaApiKey, {
           fetch: dependencies.fetch,
           now: dependencies.now,
         }),
