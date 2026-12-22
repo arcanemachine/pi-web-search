@@ -74,12 +74,12 @@ Use `-l` when removing a project-local installation. Start or restart Pi after i
 | `find_text_in_url_content`  | No external executable or service; requires outbound HTTP(S).                                                                        |
 | `search_web` via DuckDuckGo | Outbound HTTPS to DuckDuckGo's HTML search endpoint; no external executable or service.                                              |
 | `search_web` via SearXNG    | A reachable SearXNG service with JSON enabled.                                                                                       |
-| `search_web` via Brave      | A Brave Search API subscription key in `braveApiKey` settings or `BRAVE_SEARCH_API_KEY`, and outbound HTTPS.                         |
-| `search_web` via Exa        | An Exa API key in `exaApiKey` settings or `EXA_API_KEY`, and outbound HTTPS.                                                         |
+| `search_web` via Brave      | A Brave Search API subscription key in `braveApiKey` settings, `auth.json`, or `BRAVE_SEARCH_API_KEY`, and outbound HTTPS.           |
+| `search_web` via Exa        | An Exa API key in `exaApiKey` settings, `auth.json`, or `EXA_API_KEY`, and outbound HTTPS.                                           |
 | HTML normalization          | `jsdom`, Mozilla Readability, and `node-html-markdown`, installed automatically as JavaScript package dependencies by Pi.            |
 | `summarize_url_content`     | Optional model access through the active Pi model or configured `summarizerModel`; enabled by default; disableable by configuration. |
 
-Without an explicit `backends` setting, DuckDuckGo is always tried first. When `exaApiKey` or `EXA_API_KEY` supplies an Exa key, Exa is automatically added as the next backend. When `braveApiKey` or `BRAVE_SEARCH_API_KEY` supplies a Brave key, Brave is also added after DuckDuckGo, after Exa when both are configured. This provides fallback without using keyed quota when DuckDuckGo succeeds. SearXNG remains opt-in. The document read and text-finding tools do not require a search backend.
+Without an explicit `backends` setting, DuckDuckGo is always tried first. When `exaApiKey`, the `exa` credential in `auth.json`, or `EXA_API_KEY` supplies an Exa key, Exa is automatically added as the next backend. When `braveApiKey`, the `brave` credential in `auth.json`, or `BRAVE_SEARCH_API_KEY` supplies a Brave key, Brave is also added after DuckDuckGo, after Exa when both are configured. This provides fallback without using keyed quota when DuckDuckGo succeeds. SearXNG remains opt-in. The document read and text-finding tools do not require a search backend.
 
 ## Choose a search backend
 
@@ -88,8 +88,8 @@ Without an explicit `backends` setting, DuckDuckGo is always tried first. When `
 When `backends` is omitted, the extension selects the backend order from the available configuration:
 
 - Without an Exa or Brave key: `["duckduckgo"]`
-- With `exaApiKey` or `EXA_API_KEY` only: `["duckduckgo", "exa"]`
-- With `braveApiKey` or `BRAVE_SEARCH_API_KEY` only: `["duckduckgo", "brave"]`
+- With an Exa key only: `["duckduckgo", "exa"]`
+- With a Brave key only: `["duckduckgo", "brave"]`
 - With both Exa and Brave keys: `["duckduckgo", "exa", "brave"]`
 
 A keyed backend runs only when the preceding backend returns an operational error, such as HTTP 429, blocking evidence, a timeout, or a fetch failure. A normal DuckDuckGo response with no results does not trigger fallback.
@@ -164,13 +164,26 @@ Configure the key in global `~/.pi/agent/settings.json` or project `.pi/settings
 }
 ```
 
-For local-only credentials, global settings are generally preferable to project settings so the key is not committed with project files. Project settings override global settings. As a lower-priority alternative, export the key in the environment of the process running Pi:
+For local-only credentials, global settings are generally preferable to project settings so the key is not committed with project files. Project settings override global settings.
+
+You can also store the key in Pi's `~/.pi/agent/auth.json` as a `brave` API-key credential:
+
+```json
+{
+  "brave": {
+    "type": "api_key",
+    "key": "your-subscription-token"
+  }
+}
+```
+
+The `key` may be a literal value, an environment template such as `"${BRAVE_SEARCH_API_KEY}"`, or a `!command` that prints the key, such as `"!pass show brave-search"`. As a lower-priority compatibility fallback, export `BRAVE_SEARCH_API_KEY` in the environment of the process running Pi:
 
 ```bash
 export BRAVE_SEARCH_API_KEY='your-subscription-token'
 ```
 
-A configured `braveApiKey` takes precedence over `BRAVE_SEARCH_API_KEY`. Reload Pi or restart it after changing settings or the environment.
+A configured `braveApiKey` takes precedence over `auth.json`, and `auth.json` takes precedence over `BRAVE_SEARCH_API_KEY`. Reload Pi or restart it after changing settings, credentials, or the environment.
 
 With no explicit `backends` setting, either key source enables automatic DuckDuckGo → Brave fallback. No additional backend configuration is required.
 
@@ -214,13 +227,24 @@ Configure the key in global `~/.pi/agent/settings.json` or project `.pi/settings
 }
 ```
 
-As a lower-priority alternative, export the key in the environment of the process running Pi:
+You can also store the key in Pi's `~/.pi/agent/auth.json` as an `exa` API-key credential:
+
+```json
+{
+  "exa": {
+    "type": "api_key",
+    "key": "your-exa-api-key"
+  }
+}
+```
+
+The `key` may be a literal value, an environment template such as `"${EXA_API_KEY}"`, or a `!command` that prints the key, such as `"!pass show exa"`. As a lower-priority compatibility fallback, export `EXA_API_KEY` in the environment of the process running Pi:
 
 ```bash
 export EXA_API_KEY='your-exa-api-key'
 ```
 
-A configured `exaApiKey` takes precedence over `EXA_API_KEY`. Reload Pi or restart it after changing settings or the environment.
+A configured `exaApiKey` takes precedence over `auth.json`, and `auth.json` takes precedence over `EXA_API_KEY`. Reload Pi or restart it after changing settings, credentials, or the environment.
 
 With no explicit `backends` setting, an Exa key adds `exa` after DuckDuckGo. When both Exa and Brave keys are present, the automatic order is `["duckduckgo", "exa", "brave"]`.
 
@@ -362,7 +386,7 @@ Matches include exact bounded quotes, heading breadcrumbs, line numbers, and hal
 
 ## Configuration
 
-Configure a `pi-web-search` object in global `~/.pi/agent/settings.json` or project `.pi/settings.json`. Project properties override matching global properties, while unspecified settings retain their defaults. When `backends` is omitted, the effective order depends on available Exa and Brave keys: `["duckduckgo"]` with neither, `["duckduckgo", "exa"]` with Exa only, `["duckduckgo", "brave"]` with Brave only, and `["duckduckgo", "exa", "brave"]` with both. Any explicit `backends` array overrides this automatic selection. The reference below shows `["duckduckgo"]` as an explicit override. Configure only the overrides you intend to change. The minimal backend examples are in [Choose a search backend](#choose-a-search-backend).
+Configure a `pi-web-search` object in global `~/.pi/agent/settings.json` or project `.pi/settings.json`. Project properties override matching global properties, while unspecified settings retain their defaults. When `braveApiKey` or `exaApiKey` is absent from settings, stored `brave` and `exa` API-key credentials in `~/.pi/agent/auth.json` are used; environment variables remain the lowest-priority fallback. When `backends` is omitted, the effective order depends on available Exa and Brave keys: `["duckduckgo"]` with neither, `["duckduckgo", "exa"]` with Exa only, `["duckduckgo", "brave"]` with Brave only, and `["duckduckgo", "exa", "brave"]` with both. Any explicit `backends` array overrides this automatic selection. The reference below shows `["duckduckgo"]` as an explicit override. Configure only the overrides you intend to change. The minimal backend examples are in [Choose a search backend](#choose-a-search-backend).
 
 ### Complete configuration reference
 
@@ -423,15 +447,15 @@ A readable explicit summarizer setup is:
 }
 ```
 
-`SEARXNG_URL` is a lower-priority compatibility fallback only when `searxngUrl` is absent from settings. `CACHE_TTL_MINUTES` is a lower-priority compatibility fallback only when `documentCacheTtlSeconds` is absent. `BRAVE_SEARCH_API_KEY` is a lower-priority fallback only when `braveApiKey` is absent from settings. `EXA_API_KEY` is a lower-priority fallback only when `exaApiKey` is absent from settings. Package settings are preferred for new configuration. No other package-specific environment configuration is used. Use `/reload` or restart Pi to apply settings changes.
+`SEARXNG_URL` is a lower-priority compatibility fallback only when `searxngUrl` is absent from settings. `CACHE_TTL_MINUTES` is a lower-priority compatibility fallback only when `documentCacheTtlSeconds` is absent. `BRAVE_SEARCH_API_KEY` is a lower-priority compatibility fallback only when `braveApiKey` is absent from settings and `~/.pi/agent/auth.json`. `EXA_API_KEY` is a lower-priority compatibility fallback only when `exaApiKey` is absent from settings and `~/.pi/agent/auth.json`. Package settings are preferred for new configuration. No other package-specific environment configuration is used. Use `/reload` or restart Pi to apply settings changes.
 
 ## Troubleshooting
 
 ### `backend_unavailable`
 
-For Brave, this usually means `braveApiKey` and `BRAVE_SEARCH_API_KEY` are both missing or blank. Configure the key in settings or export it in the environment visible to Pi, then reload or restart Pi. A 401 means Brave rejected the subscription token; check the key in the official Brave account console.
+For Brave, this usually means `braveApiKey`, the `brave` credential in `~/.pi/agent/auth.json`, and `BRAVE_SEARCH_API_KEY` are all missing, blank, or unresolved. Configure the key in settings or `auth.json`, or export it in the environment visible to Pi, then reload or restart Pi. A 401 means Brave rejected the subscription token; check the key in the official Brave account console.
 
-For Exa, this usually means `exaApiKey` and `EXA_API_KEY` are both missing or blank. A 401 means Exa rejected the API key; check it in the official Exa dashboard.
+For Exa, this usually means `exaApiKey`, the `exa` credential in `~/.pi/agent/auth.json`, and `EXA_API_KEY` are all missing, blank, or unresolved. A 401 means Exa rejected the API key; check it in the official Exa dashboard.
 
 ### `blocked` from DuckDuckGo, Brave, or Exa
 
@@ -488,9 +512,9 @@ Static extraction does not execute JavaScript. Use Playwright or another JavaScr
 - DuckDuckGo search requires no separate command or Python installation. It sends the query and caller network address directly to DuckDuckGo over HTTPS.
 - SearXNG mediates upstream connections but can observe the query. Its default URL is `http://127.0.0.1:8080`.
 - Brave receives the query and network information needed to provide API results. Review Brave's current API terms and retention practices; ordinary plans should not be assumed to provide zero-data retention.
-- The Brave subscription key may be read from `braveApiKey` settings or the lower-priority `BRAVE_SEARCH_API_KEY` environment fallback, and is not included in model-visible output. Search results may be cached locally without the key.
+- The Brave subscription key may be read from `braveApiKey` settings, the `brave` API-key credential in `~/.pi/agent/auth.json`, or the lower-priority `BRAVE_SEARCH_API_KEY` environment fallback, and is not included in model-visible output. Search results may be cached locally without the key.
 - Exa receives the query and network information needed to provide API results. Review Exa's current API terms, pricing, and retention practices; free/Developer plans should not be assumed to provide zero-data retention.
-- The Exa API key may be read from `exaApiKey` settings or the lower-priority `EXA_API_KEY` environment fallback, and is not included in model-visible output. Search results may be cached locally without the key.
+- The Exa API key may be read from `exaApiKey` settings, the `exa` API-key credential in `~/.pi/agent/auth.json`, or the lower-priority `EXA_API_KEY` environment fallback, and is not included in model-visible output. Search results may be cached locally without the key.
 - Document tools send the requested URL and caller network address to the destination server and any permitted HTTP redirects.
 - Enabled summarization sends the normalized source content and objective to the selected model provider. Provider costs, retention, and privacy terms apply; review those terms before use. The actual provider/model is shown in successful output.
 - Summarization does not create a generated-summary cache. The source snapshot may be bounded or truncated, and references are best-effort rather than verified citations.

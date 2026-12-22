@@ -1,5 +1,10 @@
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import {
+  getAgentDir,
+  getPackageDir,
+  readStoredCredential,
+} from "@earendil-works/pi-coding-agent";
 import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { SearchBackendName } from "./contracts.js";
 
@@ -264,6 +269,79 @@ function normalizeExaApiKey(value: unknown): string {
   return value.trim();
 }
 
+type ConfigValueResolver = (
+  config: string,
+  env?: Record<string, string>,
+) => string | undefined;
+
+function loadConfigValueResolver(): ConfigValueResolver | undefined {
+  try {
+    const require = createRequire(import.meta.url);
+    const resolverPath = join(
+      getPackageDir(),
+      "dist",
+      "core",
+      "resolve-config-value.js",
+    );
+    const module = require(resolverPath) as {
+      resolveConfigValue?: unknown;
+    };
+    return typeof module.resolveConfigValue === "function"
+      ? (module.resolveConfigValue as ConfigValueResolver)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const resolveConfigValue = loadConfigValueResolver();
+
+function resolveCredentialValue(
+  value: string,
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (resolveConfigValue) {
+    const resolved = resolveConfigValue(
+      trimmed,
+      env as Record<string, string>,
+    )?.trim();
+    return resolved || undefined;
+  }
+  return trimmed.startsWith("!") ? undefined : trimmed;
+}
+
+function resolveAuthApiKey(
+  credential: unknown,
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  if (
+    !isRecord(credential) ||
+    credential.type !== "api_key" ||
+    typeof credential.key !== "string"
+  ) {
+    return undefined;
+  }
+  return resolveCredentialValue(credential.key, env);
+}
+
+function authOverrides(
+  auth: unknown,
+  env: Readonly<Record<string, string | undefined>>,
+): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  if (!isRecord(auth)) return result;
+
+  const braveApiKey = resolveAuthApiKey(auth.brave, env);
+  if (braveApiKey) result.braveApiKey = braveApiKey;
+
+  const exaApiKey = resolveAuthApiKey(auth.exa, env);
+  if (exaApiKey) result.exaApiKey = exaApiKey;
+
+  return result;
+}
+
 function normalizePositiveInteger(key: NumericKey, value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new ConfigurationError(`${key} must be a finite number`);
@@ -391,6 +469,7 @@ export function resolveConfig(
   globalSettings: unknown,
   projectSettings: unknown,
   env: Readonly<Record<string, string | undefined>> = process.env,
+  auth: unknown = {},
 ): PiWebSearchConfig {
   const globalConfig = packageSettings(globalSettings, "global");
   const projectConfig = packageSettings(projectSettings, "project");
@@ -403,6 +482,7 @@ export function resolveConfig(
   };
   const merged: Record<string, unknown> = {
     ...envOverrides(env, configured),
+    ...authOverrides(auth, env),
     ...configured,
   };
   const config: PiWebSearchConfig = {
@@ -475,6 +555,7 @@ export interface LoadConfigOptions {
   includeProject?: boolean;
   env?: Readonly<Record<string, string | undefined>>;
   globalSettingsPath?: string;
+  authPath?: string;
 }
 
 export function loadConfig(
@@ -484,10 +565,15 @@ export function loadConfig(
   const globalPath =
     options.globalSettingsPath ?? join(getAgentDir(), "settings.json");
   const projectPath = join(cwd, PROJECT_CONFIG_DIR, "settings.json");
+  const authPath = options.authPath ?? join(getAgentDir(), "auth.json");
   return resolveConfig(
     readSettingsFile(globalPath),
     options.includeProject === false ? {} : readSettingsFile(projectPath),
     options.env ?? process.env,
+    {
+      brave: readStoredCredential("brave", authPath),
+      exa: readStoredCredential("exa", authPath),
+    },
   );
 }
 

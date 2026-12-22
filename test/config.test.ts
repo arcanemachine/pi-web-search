@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   ConfigurationError,
   DEFAULT_CONFIG,
+  loadConfig,
   resolveConfig,
 } from "../src/config.js";
 
@@ -256,6 +260,116 @@ describe("pi-web-search configuration", () => {
     );
     assert.equal(fromProjectSettings.exaApiKey, "project-exa-key");
     assert.equal(DEFAULT_CONFIG.exaApiKey, undefined);
+  });
+
+  it("reads Brave and Exa keys from auth.json credentials", () => {
+    const config = resolveConfig(
+      {},
+      {},
+      {
+        BRAVE_SEARCH_API_KEY: "environment-brave",
+        EXA_API_KEY: "environment-exa",
+      },
+      {
+        brave: { type: "api_key", key: "  auth-brave  " },
+        exa: { type: "api_key", key: "  auth-exa  " },
+      },
+    );
+    assert.equal(config.braveApiKey, "auth-brave");
+    assert.equal(config.exaApiKey, "auth-exa");
+    assert.deepEqual(config.backends, ["duckduckgo", "exa", "brave"]);
+  });
+
+  it("prefers settings over auth.json and auth.json over environment", () => {
+    const config = resolveConfig(
+      { "pi-web-search": { braveApiKey: "global-brave" } },
+      { "pi-web-search": { exaApiKey: "project-exa" } },
+      {
+        BRAVE_SEARCH_API_KEY: "environment-brave",
+        EXA_API_KEY: "environment-exa",
+      },
+      {
+        brave: { type: "api_key", key: "auth-brave" },
+        exa: { type: "api_key", key: "auth-exa" },
+      },
+    );
+    assert.equal(config.braveApiKey, "global-brave");
+    assert.equal(config.exaApiKey, "project-exa");
+
+    const fromAuth = resolveConfig(
+      {},
+      {},
+      {
+        BRAVE_SEARCH_API_KEY: "environment-brave",
+        EXA_API_KEY: "environment-exa",
+      },
+      {
+        brave: { type: "api_key", key: "auth-brave" },
+        exa: { type: "api_key", key: "auth-exa" },
+      },
+    );
+    assert.equal(fromAuth.braveApiKey, "auth-brave");
+    assert.equal(fromAuth.exaApiKey, "auth-exa");
+  });
+
+  it("ignores unusable auth credentials and falls back to the environment", () => {
+    const config = resolveConfig(
+      {},
+      {},
+      {
+        BRAVE_SEARCH_API_KEY: "environment-brave",
+        EXA_API_KEY: "environment-exa",
+      },
+      {
+        brave: { type: "oauth", access: "auth-brave" },
+        exa: { type: "api_key", key: "   " },
+      },
+    );
+    assert.equal(config.braveApiKey, "environment-brave");
+    assert.equal(config.exaApiKey, "environment-exa");
+  });
+
+  it("resolves auth.json environment templates and command-backed keys", () => {
+    const config = resolveConfig(
+      {},
+      {},
+      { AUTH_EXA_SECRET: "template-exa" },
+      {
+        brave: { type: "api_key", key: "!printf command-brave" },
+        exa: { type: "api_key", key: "${AUTH_EXA_SECRET}" },
+      },
+    );
+    assert.equal(config.braveApiKey, "command-brave");
+    assert.equal(config.exaApiKey, "template-exa");
+  });
+
+  it("ignores auth.json commands that fail and falls back", () => {
+    const config = resolveConfig(
+      {},
+      {},
+      { BRAVE_SEARCH_API_KEY: "environment-brave" },
+      { brave: { type: "api_key", key: "!exit 1" } },
+    );
+    assert.equal(config.braveApiKey, "environment-brave");
+  });
+
+  it("loads auth credentials from the configured auth.json path", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pi-web-search-config-"));
+    try {
+      const authPath = join(dir, "auth.json");
+      writeFileSync(
+        authPath,
+        JSON.stringify({ exa: { type: "api_key", key: "file-exa" } }),
+      );
+      const config = loadConfig(dir, {
+        globalSettingsPath: join(dir, "missing-settings.json"),
+        authPath,
+        env: {},
+      });
+      assert.equal(config.exaApiKey, "file-exa");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("rejects invalid Exa keys without exposing their values", () => {
