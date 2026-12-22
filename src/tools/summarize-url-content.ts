@@ -70,6 +70,7 @@ const SYSTEM_PROMPT = `You summarize one supplied normalized document for the ca
 const ReadDocumentParams = Type.Object(
   {
     startLine: Type.Optional(Type.Integer({ minimum: 1 })),
+    endLine: Type.Optional(Type.Integer({ minimum: 1 })),
     lineCount: Type.Optional(Type.Integer({ minimum: 1 })),
   },
   { additionalProperties: false },
@@ -376,17 +377,23 @@ function readDocument(
     return { error: "read_document arguments do not match its schema" };
   }
   const startLine = value.startLine ?? 1;
-  const lineCount = value.lineCount ?? DEFAULT_READ_LINES;
+  const requestedEndLine =
+    typeof value.endLine === "number" ? value.endLine : undefined;
+  const requestedCount =
+    value.lineCount ??
+    (requestedEndLine !== undefined
+      ? requestedEndLine - startLine + 1
+      : DEFAULT_READ_LINES);
   if (
     typeof startLine !== "number" ||
-    typeof lineCount !== "number" ||
+    typeof requestedCount !== "number" ||
     startLine < 1 ||
-    lineCount < 1 ||
-    lineCount > MAX_READ_LINES ||
+    requestedCount < 1 ||
     startLine > snapshot.lines.length
   ) {
     return { error: "read_document requested an invalid line range" };
   }
+  const lineCount = Math.min(requestedCount, MAX_READ_LINES);
   const endLine = Math.min(snapshot.lines.length, startLine + lineCount - 1);
   const first = snapshot.lines[startLine - 1];
   const last = snapshot.lines[endLine - 1];

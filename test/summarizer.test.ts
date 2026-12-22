@@ -534,6 +534,83 @@ describe("summarize_url_content tool", () => {
     assert.equal(fixture.requests("/technical"), 2);
   });
 
+  it("accepts endLine ranges and clamps oversized nested reads", async () => {
+    const tools = toolsFor(
+      packageConfig({ summarizationEnabled: true }),
+      fixture,
+    );
+    const summarize = tools.get("summarize_url_content");
+    assert.ok(summarize);
+    const currentModel = model();
+    let calls = 0;
+    const result = await execute(
+      summarize,
+      {
+        url: `${fixture.baseUrl}/article`,
+        objective: "Read more of the page.",
+      },
+      contextFor(currentModel, async () => {
+        calls += 1;
+        if (calls === 1) {
+          return {
+            role: "assistant",
+            content: [
+              {
+                type: "toolCall",
+                id: "read-endline",
+                name: "read_document",
+                arguments: { startLine: 1, endLine: 3 },
+              },
+            ],
+            provider: currentModel.provider,
+            model: currentModel.id,
+            stopReason: "toolUse",
+            usage: usage(),
+            timestamp: Date.now(),
+          };
+        }
+        if (calls === 2) {
+          return {
+            role: "assistant",
+            content: [
+              {
+                type: "toolCall",
+                id: "read-oversized",
+                name: "read_document",
+                arguments: { startLine: 1, lineCount: 480 },
+              },
+            ],
+            provider: currentModel.provider,
+            model: currentModel.id,
+            stopReason: "toolUse",
+            usage: usage(),
+            timestamp: Date.now(),
+          };
+        }
+        return {
+          role: "assistant",
+          content: [{ type: "text", text: "Read succeeded." }],
+          provider: currentModel.provider,
+          model: currentModel.id,
+          stopReason: "stop",
+          usage: usage(),
+          timestamp: Date.now(),
+        };
+      }),
+    );
+    assert.equal(result.details.status, "ok");
+    assert.equal(
+      (result.details.data as { summary: string }).summary,
+      "Read succeeded.",
+    );
+    assert.equal(
+      (result.details.data as { generation: { documentToolCalls: number } })
+        .generation.documentToolCalls,
+      2,
+    );
+    assert.equal(calls, 3);
+  });
+
   it("marks bounded private document results for the nested model", async () => {
     const tools = toolsFor(
       packageConfig({ summarizationEnabled: true }),
