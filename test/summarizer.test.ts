@@ -156,18 +156,17 @@ describe("summarize_url_content tool", () => {
     assert.equal(disabled.promptSnippet, enabled.promptSnippet);
     assert.deepEqual(disabled.promptGuidelines, enabled.promptGuidelines);
     const summaryGuidelines = enabled.promptGuidelines?.join("\n") ?? "";
-    assert.match(summaryGuidelines, /Prefer summarize_url_content/);
-    assert.match(summaryGuidelines, /rather than reading the page first/);
+    assert.match(summaryGuidelines, /prefer summarize_url_content/);
+    assert.match(summaryGuidelines, /exact text/);
     const readGuidelines =
       disabledTools.get("read_url_content")?.promptGuidelines?.join("\n") ?? "";
     const grepGuidelines =
       disabledTools
         .get("find_text_in_url_content")
         ?.promptGuidelines?.join("\n") ?? "";
-    assert.match(readGuidelines, /exact source text/);
-    assert.match(readGuidelines, /when it is available/);
-    assert.match(grepGuidelines, /web page at a known URL/);
-    assert.match(grepGuidelines, /when it is available/);
+    assert.match(readGuidelines, /exact text/);
+    assert.match(grepGuidelines, /literal matches/);
+    assert.match(grepGuidelines, /web URLs only/);
     const result = await execute(
       disabled,
       { url: `${fixture.baseUrl}/technical` },

@@ -13,6 +13,9 @@ import {
   ReadUrlContentParams,
   type ReadUrlContentParams as ReadInput,
   validateReadUrlContentRequest,
+  WEB_JS_SHELL_GUIDELINE,
+  WEB_PAGINATION_GUIDELINE,
+  WEB_URL_CHOICE_GUIDELINE,
 } from "./schemas.js";
 import {
   boundedDocumentWarnings,
@@ -31,15 +34,11 @@ export function registerReadUrlContentTool(
   pi.registerTool({
     name: "read_url_content",
     label: "Read URL Content",
-    description: `Fetch and normalize static HTTP(S) content into bounded pages (default ${effective.readMaxChars}, maximum ${effective.readMaxLimitChars} characters).`,
-    promptSnippet: "Read a page from a static URL snapshot.",
+    description: `Fetch static HTTP(S) content in pages (default ${effective.readMaxChars}, max ${effective.readMaxLimitChars} chars).`,
     promptGuidelines: [
-      "Use read_url_content when exact source text, quotations, code, commands, precise wording, manual inspection, or deliberate pagination is needed.",
-      "For understanding, explaining, synthesizing, or evaluating one known static page, prefer summarize_url_content when it is available instead of reading the page first.",
-      "Continue a page by repeating the same URL, mode, and selector and setting offset to the returned nextOffset; maxChars may change between calls.",
-      "Offsets count normalized Unicode characters; an offset past the end returns an empty result at the document end.",
-      "If static extraction returns a client-rendered shell, use Playwright or another JavaScript-capable browser.",
-      "For broad, multi-page, context-heavy, or page-summary research, delegate to a suitable research subagent when available.",
+      WEB_URL_CHOICE_GUIDELINE,
+      WEB_PAGINATION_GUIDELINE,
+      WEB_JS_SHELL_GUIDELINE,
     ],
     parameters: ReadUrlContentParams,
 

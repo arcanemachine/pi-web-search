@@ -27,6 +27,7 @@ import {
   SearchWebParams,
   type SearchWebParams as SearchWebInput,
   validateSearchWebRequest,
+  WEB_URL_CHOICE_GUIDELINE,
 } from "./schemas.js";
 
 export interface SearchToolDependencies {
@@ -46,11 +47,11 @@ function defaultDependencies(): SearchToolDependencies {
 }
 
 function description(config: PiWebSearchConfig): string {
-  return `Search configured backends in order (${config.backends.join(
+  return `Search web backends (${config.backends.join(
     ", ",
-  )}); default ${config.searchMaxResults} results, maximum ${
+  )}); default ${config.searchMaxResults}, max ${
     config.searchMaxLimitResults
-  }, output at most ${config.searchMaxOutputBytes} bytes. Failures may fall through; empty results do not.`;
+  } results, <=${config.searchMaxOutputBytes}B. Errors fall through; empty results don't.`;
 }
 
 function normalizeRequest(
@@ -228,14 +229,9 @@ export function createSearchToolController(
         name: "search_web",
         label: "Search Web",
         description: description(effective),
-        promptSnippet: "Search configured web backends.",
         promptGuidelines: [
-          "Search precisely and refine only after inspecting results.",
-          "After rate_limited, wait error.retryAfterMs before retrying.",
-          "Treat search snippets as discovery aids; inspect a relevant source before relying on it.",
-          "After finding a relevant single static page, prefer summarize_url_content when it is available and understanding, explaining, synthesizing, or evaluating that page would help complete the task; this is the normal semantic-consumption path when summarization is enabled.",
-          "Do not read a page first merely to decide whether a summary would help; use read_url_content only when exact source text, quotations, code, commands, precise wording, or deliberate pagination is needed.",
-          "For broad, multi-page, context-heavy, or page-summary research, delegate to a suitable research subagent when available.",
+          "Treat search_web snippets as leads, not sources; on rate_limited, wait error.retryAfterMs.",
+          WEB_URL_CHOICE_GUIDELINE,
         ],
         parameters: SearchWebParams,
 

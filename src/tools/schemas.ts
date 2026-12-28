@@ -11,41 +11,49 @@ function StringEnum<const Values extends readonly string[]>(values: Values) {
   return Type.String({ enum: [...values] });
 }
 
+export const WEB_URL_CHOICE_GUIDELINE =
+  "For a static URL, prefer summarize_url_content for understanding/synthesis; use read_url_content for exact text, quotes, code, or pagination; use find_text_in_url_content for literal matches (web URLs only, not local files).";
+
+export const WEB_JS_SHELL_GUIDELINE =
+  "If static extraction returns a JS-rendered shell, use a JS-capable browser (e.g. Playwright).";
+
+export const WEB_PAGINATION_GUIDELINE =
+  "Continue read_url_content/find_text_in_url_content via offset=nextOffset (same URL, mode, selector).";
+
 export const SearchWebParams = Type.Object(
   {
     query: Type.String({
       minLength: 1,
       maxLength: 500,
-      description: "Web search query (maximum 500 characters)",
+      description: "Search query",
     }),
     limit: Type.Optional(
       Type.Integer({
         minimum: 1,
-        description: "Maximum result count",
+        description: "Max results",
       }),
     ),
     region: Type.Optional(
       Type.String({
         minLength: 1,
         maxLength: 64,
-        description: "Backend region/language code (for example, us-en)",
+        description: "Region code (e.g. us-en)",
       }),
     ),
     safeSearch: Type.Optional(
       Type.String({
         enum: ["on", "off"],
-        description: "Safe search (default on)",
+        description: "Default: on",
       }),
     ),
     timeRange: Type.Optional(
       Type.String({
         enum: ["day", "week", "month", "year"],
-        description: "Recency filter",
       }),
     ),
     forceRefresh: Type.Optional(
       Type.Boolean({
-        description: "Bypass completed cache entries, not rate limits",
+        description: "Bypass cache (not rate limits)",
       }),
     ),
   },
@@ -57,39 +65,38 @@ export const ReadUrlContentParams = Type.Object(
     url: Type.String({
       minLength: 1,
       maxLength: 2_048,
-      description: "HTTP(S) URL without credentials",
+      description: "HTTP(S) URL",
     }),
     mode: Type.Optional(
       Type.String({
         enum: ["main", "full"],
-        description: "Main content (default) or full document",
+        description: "main (default) or full",
       }),
     ),
     selector: Type.Optional(
       Type.String({
         minLength: 1,
         maxLength: 500,
-        description: "CSS selector for the content root",
+        description: "CSS root selector",
       }),
     ),
     offset: Type.Optional(
       Type.Integer({
         minimum: 0,
         maximum: Number.MAX_SAFE_INTEGER,
-        description: "Zero-based normalized Unicode character offset",
+        description: "0-based char offset",
       }),
     ),
     maxChars: Type.Optional(
       Type.Integer({
         minimum: 1,
         maximum: Number.MAX_SAFE_INTEGER,
-        description:
-          "Maximum normalized characters; oversized values are capped",
+        description: "Max chars",
       }),
     ),
     forceRefresh: Type.Optional(
       Type.Boolean({
-        description: "Bypass the completed snapshot cache",
+        description: "Bypass cache",
       }),
     ),
   },
@@ -101,31 +108,31 @@ export const SummarizeUrlContentParams = Type.Object(
     url: Type.String({
       minLength: 1,
       maxLength: 2_048,
-      description: "HTTP(S) URL without credentials",
+      description: "HTTP(S) URL",
     }),
     objective: Type.Optional(
       Type.String({
         minLength: 1,
         maxLength: 4_000,
-        description: "Question or objective for the generated summary",
+        description: "Summary goal/question",
       }),
     ),
     mode: Type.Optional(
       Type.String({
         enum: ["main", "full"],
-        description: "Main content (default) or full document",
+        description: "main (default) or full",
       }),
     ),
     selector: Type.Optional(
       Type.String({
         minLength: 1,
         maxLength: 500,
-        description: "CSS selector for the content root",
+        description: "CSS root selector",
       }),
     ),
     forceRefresh: Type.Optional(
       Type.Boolean({
-        description: "Bypass the completed snapshot cache",
+        description: "Bypass cache",
       }),
     ),
   },
@@ -137,59 +144,63 @@ export const FindTextInUrlContentParams = Type.Object(
     url: Type.String({
       minLength: 1,
       maxLength: 2_048,
-      description: "HTTP(S) URL without credentials",
+      description: "HTTP(S) URL",
     }),
     query: Type.String({
       minLength: 1,
       maxLength: 10_000,
-      description: "Literal text to find (maximum 10,000 characters)",
+      description: "Literal text to find",
     }),
     mode: Type.Optional(
       Type.String({
         enum: ["main", "full"],
-        description: "Main content (default) or full document",
+        description: "main (default) or full",
       }),
     ),
     beforeLines: Type.Optional(
-      Type.Integer({ minimum: 0, description: "Context lines before matches" }),
+      Type.Integer({
+        minimum: 0,
+        description: "Context lines before (default 0)",
+      }),
     ),
     afterLines: Type.Optional(
-      Type.Integer({ minimum: 0, description: "Context lines after matches" }),
+      Type.Integer({
+        minimum: 0,
+        description: "Context lines after (default 0)",
+      }),
     ),
     maxMatches: Type.Optional(
       Type.Integer({
         minimum: 1,
         maximum: Number.MAX_SAFE_INTEGER,
-        description: "Maximum match count; oversized values are capped",
+        description: "Max matches",
       }),
     ),
     maxQuoteChars: Type.Optional(
       Type.Integer({
         minimum: 1,
         maximum: Number.MAX_SAFE_INTEGER,
-        description: "Maximum quote characters; oversized values are capped",
+        description: "Max quote chars",
       }),
     ),
-    caseSensitive: Type.Optional(
-      Type.Boolean({ description: "Case-sensitive matching" }),
-    ),
+    caseSensitive: Type.Optional(Type.Boolean()),
     selector: Type.Optional(
       Type.String({
         minLength: 1,
         maxLength: 500,
-        description: "CSS selector for the content root",
+        description: "CSS root selector",
       }),
     ),
     offset: Type.Optional(
       Type.Integer({
         minimum: 0,
         maximum: Number.MAX_SAFE_INTEGER,
-        description: "Zero-based normalized Unicode character offset",
+        description: "0-based char offset",
       }),
     ),
     forceRefresh: Type.Optional(
       Type.Boolean({
-        description: "Bypass the completed snapshot cache",
+        description: "Bypass cache",
       }),
     ),
   },

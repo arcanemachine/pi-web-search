@@ -12,6 +12,9 @@ import {
   FindTextInUrlContentParams,
   type FindTextInUrlContentParams as FindTextInput,
   validateFindTextInUrlContentRequest,
+  WEB_JS_SHELL_GUIDELINE,
+  WEB_PAGINATION_GUIDELINE,
+  WEB_URL_CHOICE_GUIDELINE,
 } from "./schemas.js";
 import {
   boundedDocumentWarnings,
@@ -31,16 +34,11 @@ export function registerFindTextInUrlContentTool(
   pi.registerTool({
     name: "find_text_in_url_content",
     label: "Find Text in URL Content",
-    description: `Find literal text in a normalized document snapshot. Results include all matches by default; pathological results are bounded to ${effective.findMaxMatches} matches and ${effective.findMaxQuoteChars} quote characters and expose a continuation offset.`,
-    promptSnippet: "Find text in a static URL snapshot.",
+    description: `Find literal text in a static URL snapshot (bounds: ${effective.findMaxMatches} matches, ${effective.findMaxQuoteChars} quote chars; returns nextOffset).`,
     promptGuidelines: [
-      "Use find_text_in_url_content to find literal text in a web page at a known URL, usually after search_web identifies the page.",
-      "Do not use find_text_in_url_content to search local files or directories.",
-      "For understanding or explaining one known static page, prefer summarize_url_content when it is available instead of collecting broad raw text.",
-      "Results include all matches by default with no surrounding context lines. Set beforeLines and afterLines to positive values when surrounding context is useful. If a result includes nextOffset, call find_text_in_url_content again with the same URL, mode, selector, and query and set offset to nextOffset.",
-      "Offsets count normalized Unicode characters; an offset at or past the document end returns no matches.",
-      "For broad, multi-page, context-heavy, or page-summary research, delegate to a suitable research subagent when available.",
-      "If static extraction returns a client-rendered shell, use Playwright or another JavaScript-capable browser.",
+      WEB_URL_CHOICE_GUIDELINE,
+      WEB_PAGINATION_GUIDELINE,
+      WEB_JS_SHELL_GUIDELINE,
     ],
     parameters: FindTextInUrlContentParams,
 

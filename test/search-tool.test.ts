@@ -92,9 +92,9 @@ describe("search_web tool", () => {
     const promptGuidelines = tool.promptGuidelines?.join("\n") ?? "";
     assert.match(promptGuidelines, /rate_limited/);
     assert.match(promptGuidelines, /error\.retryAfterMs/);
-    assert.match(promptGuidelines, /discovery aids/);
+    assert.match(promptGuidelines, /leads, not sources/);
     assert.match(promptGuidelines, /prefer summarize_url_content/);
-    assert.match(promptGuidelines, /exact source text/);
+    assert.match(promptGuidelines, /exact text/);
     const result = await execute(tool, { query: "query", limit: 10 });
     assert.ok(
       byteLength(result.content[0].text) <= config.searchMaxOutputBytes,
