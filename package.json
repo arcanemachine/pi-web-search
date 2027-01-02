@@ -60,6 +60,7 @@
     }
   },
   "files": [
+    "docs",
     "index.ts",
     "src",
     "README.md",
