@@ -88,7 +88,7 @@ The settings most people change:
 
 See the [full reference](https://github.com/arcanemachine/pi-web-search/blob/main/docs/reference.md) for all tools, options, settings, limits, and error codes.
 
-A project can have its own `.pi/settings.json`, which wins over yours. Don't put keys in there if you share the project.
+A project can have its own `.pi/settings.json`, which wins over yours if you trust the project. Don't put keys in there if you share the project.
 
 ## Privacy
 

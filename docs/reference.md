@@ -148,7 +148,7 @@ In `auth.json`, `key` may be a literal string, an environment variable template 
 
 ## Configuration
 
-Settings live under `"pi-web-search"` in `~/.pi/agent/settings.json` (global) and `<project>/.pi/settings.json` (project). Project properties override matching global properties. Unknown, negative, non-integer, or inconsistent settings throw a configuration error. Run `/reload` or restart Pi after changes.
+Settings live under `"pi-web-search"` in `~/.pi/agent/settings.json` (global) and `<project>/.pi/settings.json` (project, only if Pi trusts it). Project properties override matching global properties. Unknown, negative, non-integer, or inconsistent settings throw a configuration error. Run `/reload` or restart Pi after changes.
 
 ### Backend and summarizer settings
 

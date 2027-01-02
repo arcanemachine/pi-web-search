@@ -173,7 +173,7 @@ export class ExaBackend implements SearchBackend {
         request,
         operationalError(
           "backend_unavailable",
-          "Exa Search backend requires exaApiKey or EXA_API_KEY",
+          "Exa Search backend requires exaApiKey in the settings, an exa key in auth.json, or EXA_API_KEY",
           false,
         ),
         elapsed(startedAt, this.dependencies.now),

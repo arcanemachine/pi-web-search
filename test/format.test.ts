@@ -128,7 +128,9 @@ describe("outcome formatter", () => {
       bounds: { truncated: true, returnedItems: 2, totalItems: 6 },
     });
     assert.match(pagedGrep.content[0].text, /\*\*Matches:\*\* 2 of 6/);
-    assert.match(pagedGrep.content[0].text, /\*\*Range:\*\* matches 3-4 of 6/);
+    // The offset counts characters, so it says nothing about match numbers.
+    assert.match(pagedGrep.content[0].text, /\*\*Offset:\*\* 2 of 100/);
+    assert.doesNotMatch(pagedGrep.content[0].text, /matches \d+-\d+/);
     assert.match(pagedGrep.content[0].text, /\*\*Next call:\*\* `offset=4`/);
 
     const snippetBounded = formatOutcome({

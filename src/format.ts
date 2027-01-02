@@ -192,11 +192,6 @@ function formatFindText(details: JsonObject): string[] {
     `**Matches:** ${returned} of ${total}`,
     `**Offset:** ${offset} of ${totalChars}`,
   ];
-  if (returned > 0) {
-    lines.push(
-      `**Range:** matches ${offset + 1}-${offset + returned} of ${total}`,
-    );
-  }
   const nextOffset = numberValue(data?.nextOffset, -1);
   if (nextOffset >= 0) lines.push(`**Next call:** \`offset=${nextOffset}\``);
   if (matches.length === 0)

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 3.3.2 - 2027-01-01
+
+- Ignore the settings of a project that you don't trust. Before, such a project could send your searches to its own server.
+- Stop showing wrong match numbers, such as "matches 501-502 of 2", when `find_text_in_url_content` starts at an offset.
+- Mention `auth.json` in the messages about a missing Brave or Exa key.
+
 ## 3.3.1 - 2026-12-28
 
 ### Changed

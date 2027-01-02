@@ -11,7 +11,7 @@ export default function piWebSearchExtension(pi: ExtensionAPI): void {
   searchTool.register();
 
   pi.on("session_start", (_event, ctx) => {
-    config.refresh(ctx.cwd, true);
+    config.refresh(ctx.cwd, ctx.isProjectTrusted());
     documentTools.register();
     searchTool.register();
     documentTools.synchronizeActivation();
